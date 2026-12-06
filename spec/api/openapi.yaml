@@ -67,8 +67,8 @@ paths:
           description: Дисципліну створено
           headers:
             Location:
-              description: URI нової дисципліни
-              schema: { type: string, example: /disciplines/Бази%20даних }
+              description: URI нової дисципліни; назва URL-кодована (UTF-8), бо заголовки HTTP допускають лише ASCII
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%91%D0%B0%D0%B7%D0%B8%20%D0%B4%D0%B0%D0%BD%D0%B8%D1%85 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Discipline' }
@@ -108,8 +108,8 @@ paths:
           description: Дисципліну перейменовано
           headers:
             Location:
-              description: Новий URI дисципліни
-              schema: { type: string }
+              description: Новий URI дисципліни; назва URL-кодована (UTF-8)
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%9E%D0%9E%D0%9F }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Discipline' }
@@ -263,8 +263,8 @@ paths:
           description: Роботу створено
           headers:
             Location:
-              description: URI нової роботи
-              schema: { type: string, example: /disciplines/ООП/labs/1 }
+              description: URI нової роботи; назва дисципліни URL-кодована (UTF-8)
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%9E%D0%9E%D0%9F/labs/1 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Lab' }
