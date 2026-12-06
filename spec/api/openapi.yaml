@@ -1,0 +1,669 @@
+openapi: 3.0.3
+info:
+  title: Lab Tracker API
+  version: 1.0.0
+  description: |
+    Локальний REST API системи Lab Tracker — облік лабораторних робіт студентом.
+    Джерела: SRS `spec/srs.tex` (тег `spec-v1.0`) і адендум `spec/addenda/ADD-001-local-api.md`
+    (REQ-F-025, REQ-NF-009). Кожна операція містить `x-req-ids` — ID вимог, які вона реалізує.
+
+    Правила подання (ADD-001 §4): дати ISO 8601 `YYYY-MM-DD`; стани — коди глосарію;
+    відсутнє значення — `null`; повідомлення про помилки — українською; шляхи до файлів не розкриваються.
+    Коди стану: 400 — запит некоректний сам по собі; 404 — не знайдено;
+    409 — коректний запит конфліктує з поточними даними; 500 — пошкоджений файл даних.
+security: []  # автентифікації немає навмисно: лише 127.0.0.1, один користувач (REQ-NF-009, C4)
+servers:
+  - url: http://127.0.0.1:8765
+    description: Лише локальний інтерфейс (REQ-NF-009)
+tags:
+  - name: Дисципліни
+    description: Додавання, перейменування, перегляд і видалення дисциплін
+  - name: Роботи
+    description: Облік лабораторних робіт
+  - name: Життєвий цикл
+    description: Зміна стану роботи та скасування переходу
+  - name: Огляд
+    description: Прострочені, повернуті й найближчі роботи, підсумки
+
+paths:
+  /disciplines:
+    get:
+      tags: [Дисципліни]
+      operationId: listDisciplines
+      summary: Список дисциплін за українською абеткою з кількістю робіт
+      x-req-ids: [REQ-F-002, REQ-F-023, REQ-F-025]
+      responses:
+        '200':
+          description: Дисципліни, упорядковані за назвою (REQ-F-023)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Discipline' }
+              examples:
+                two:
+                  summary: Дві дисципліни
+                  value:
+                    - { name: Алгоритми, lab_count: 0 }
+                    - { name: Бази даних, lab_count: 2 }
+                empty:
+                  summary: Перший запуск — даних немає (REQ-F-018)
+                  value: []
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+    post:
+      tags: [Дисципліни]
+      operationId: createDiscipline
+      summary: Додати дисципліну
+      x-req-ids: [REQ-F-001, REQ-F-022, REQ-F-025]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisciplineCreate' }
+            examples:
+              ok: { value: { name: Бази даних } }
+      responses:
+        '201':
+          description: Дисципліну створено
+          headers:
+            Location:
+              description: URI нової дисципліни; назва URL-кодована (UTF-8), бо заголовки HTTP допускають лише ASCII
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%91%D0%B0%D0%B7%D0%B8%20%D0%B4%D0%B0%D0%BD%D0%B8%D1%85 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Discipline' }
+              examples:
+                created: { value: { name: Бази даних, lab_count: 0 } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Дисципліна з такою назвою вже існує (без урахування регістру)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                duplicate:
+                  value:
+                    code: already_exists
+                    message: Дисципліна «ООП» вже існує.
+                    details: { field: name, value: ооп }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+    patch:
+      tags: [Дисципліни]
+      operationId: renameDiscipline
+      summary: Перейменувати дисципліну (роботи зберігаються)
+      x-req-ids: [REQ-F-021, REQ-F-022, REQ-F-025]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisciplineRename' }
+            examples:
+              ok: { value: { name: Об'єктно-орієнтоване програмування } }
+      responses:
+        '200':
+          description: Дисципліну перейменовано
+          headers:
+            Location:
+              description: Новий URI дисципліни; назва URL-кодована (UTF-8)
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%9E%D0%9E%D0%9F }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Discipline' }
+              examples:
+                renamed: { value: { name: Об'єктно-орієнтоване програмування, lab_count: 2 } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Нова назва збігається з назвою іншої дисципліни
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                duplicate:
+                  value:
+                    code: already_exists
+                    message: Дисципліна «Бази даних» вже існує.
+                    details: { field: name, value: бази даних }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+    delete:
+      tags: [Дисципліни]
+      operationId: deleteDiscipline
+      summary: Видалити дисципліну; з роботами — лише з confirm=true
+      x-req-ids: [REQ-F-003, REQ-F-025]
+      parameters:
+        - name: confirm
+          in: query
+          description: Підтвердження видалення дисципліни разом із роботами (ADD-001 §4, REQ-F-003)
+          schema: { type: boolean, default: false }
+      responses:
+        '204': { description: 'Дисципліну видалено (разом із роботами, якщо confirm=true)' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Дисципліна містить роботи, а підтвердження не надано — дані не змінено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                needConfirm:
+                  value:
+                    code: confirmation_required
+                    message: Дисципліна «ООП» містить 2 роботи. Щоб видалити її разом із роботами, повторіть запит з confirm=true.
+                    details: { lab_count: 2 }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}/summary:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+    get:
+      tags: [Огляд]
+      operationId: getDisciplineSummary
+      summary: Підсумок однієї дисципліни
+      x-req-ids: [REQ-F-015, REQ-F-022, REQ-F-025]
+      responses:
+        '200':
+          description: Підсумок дисципліни
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+              examples:
+                oop:
+                  summary: AC-F-015
+                  value: { discipline: ООП, defended: 2, total: 3, score_sum: 17, max_score_sum: 20 }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /summary:
+    get:
+      tags: [Огляд]
+      operationId: listSummaries
+      summary: Підсумки всіх дисциплін за українською абеткою
+      x-req-ids: [REQ-F-015, REQ-F-023, REQ-F-025]
+      responses:
+        '200':
+          description: Підсумки дисциплін
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Summary' }
+              examples:
+                all:
+                  value:
+                    - { discipline: Алгоритми, defended: 0, total: 0, score_sum: 0, max_score_sum: 0 }
+                    - { discipline: ООП, defended: 2, total: 3, score_sum: 17, max_score_sum: 20 }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /labs:
+    get:
+      tags: [Роботи]
+      operationId: listLabs
+      summary: Список робіт (усіх або однієї дисципліни) з ознакою прострочення
+      x-req-ids: [REQ-F-007, REQ-F-013, REQ-F-023, REQ-F-025]
+      parameters:
+        - name: discipline
+          in: query
+          description: Фільтр за дисципліною (без урахування регістру, REQ-F-022)
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Роботи, упорядковані за дисципліною, потім за номером
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Lab' }
+              examples:
+                list:
+                  value:
+                    - { discipline: ООП, number: 2, title: Наслідування, deadline: '2026-11-19', link: null, notes: null, max_score: 10, score: null, status: in_progress, previous_status: not_started, overdue: true }
+                    - { discipline: ООП, number: 3, title: Поліморфізм, deadline: '2026-11-10', link: null, notes: null, max_score: 10, score: 8, status: defended, previous_status: submitted, overdue: false }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}/labs:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+    get:
+      tags: [Роботи]
+      operationId: listDisciplineLabs
+      summary: Роботи однієї дисципліни
+      x-req-ids: [REQ-F-007, REQ-F-013, REQ-F-022, REQ-F-025]
+      responses:
+        '200':
+          description: Роботи дисципліни за номером
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Lab' }
+              examples:
+                list:
+                  value:
+                    - { discipline: ООП, number: 2, title: Наслідування, deadline: '2026-11-19', link: null, notes: null, max_score: 10, score: null, status: in_progress, previous_status: not_started, overdue: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+    post:
+      tags: [Роботи]
+      operationId: createLab
+      summary: Додати роботу (початковий стан not_started)
+      x-req-ids: [REQ-F-004, REQ-F-020, REQ-F-022, REQ-F-025]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabCreate' }
+            examples:
+              ok: { value: { number: 1, title: Класи та об'єкти, deadline: '2026-11-25', max_score: 10 } }
+      responses:
+        '201':
+          description: Роботу створено
+          headers:
+            Location:
+              description: URI нової роботи; назва дисципліни URL-кодована (UTF-8)
+              schema: { type: string, format: uri-reference, example: /disciplines/%D0%9E%D0%9E%D0%9F/labs/1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lab' }
+              examples:
+                created: { $ref: '#/components/examples/LabNew' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Робота з таким номером уже є в цій дисципліні
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                duplicate:
+                  value:
+                    code: already_exists
+                    message: Робота №1 у дисципліні «ООП» вже існує.
+                    details: { field: number, value: 1 }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}/labs/{number}:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+      - $ref: '#/components/parameters/Number'
+    get:
+      tags: [Роботи]
+      operationId: getLab
+      summary: Картка роботи
+      x-req-ids: [REQ-F-008, REQ-F-013, REQ-F-024, REQ-F-025]
+      responses:
+        '200':
+          description: Усі атрибути роботи
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lab' }
+              examples:
+                defended: { $ref: '#/components/examples/LabDefended' }
+                overdue: { $ref: '#/components/examples/LabOverdue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+    patch:
+      tags: [Роботи]
+      operationId: updateLab
+      summary: Редагувати атрибути роботи (стан тут не змінюється)
+      x-req-ids: [REQ-F-005, REQ-F-020, REQ-F-025]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabUpdate' }
+            examples:
+              newDeadline: { value: { deadline: '2026-12-01' } }
+              removeDeadline: { value: { deadline: null } }
+      responses:
+        '200':
+          description: Роботу оновлено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lab' }
+              examples:
+                updated: { $ref: '#/components/examples/LabNew' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Зміна конфліктує з даними (номер зайнятий або максимум менший за отримані бали)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                maxBelowScore:
+                  summary: SC-06
+                  value:
+                    code: max_score_below_score
+                    message: Максимальний бал 5 менший за отримані бали 8.
+                    details: { field: max_score, score: 8 }
+                numberTaken:
+                  value:
+                    code: already_exists
+                    message: Робота №2 у дисципліні «ООП» вже існує.
+                    details: { field: number, value: 2 }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+    delete:
+      tags: [Роботи]
+      operationId: deleteLab
+      summary: Остаточно видалити роботу
+      x-req-ids: [REQ-F-006, REQ-F-025]
+      responses:
+        '204': { description: Роботу видалено }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}/labs/{number}/transitions:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+      - $ref: '#/components/parameters/Number'
+    post:
+      tags: [Життєвий цикл]
+      operationId: changeStatus
+      summary: Перевести роботу в інший стан за таблицею переходів
+      description: |
+        Дозволені переходи (SRS §4): not_started → in_progress | submitted | defended;
+        in_progress → submitted | defended; submitted → returned | defended;
+        returned → submitted | defended; defended — лише скасування.
+        Для defended обов'язкове `score`; для інших станів `score` заборонене.
+      x-req-ids: [REQ-F-009, REQ-F-010, REQ-F-011, REQ-F-025]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransitionRequest' }
+            examples:
+              submit: { value: { status: submitted } }
+              defend: { value: { status: defended, score: 8 } }
+      responses:
+        '200':
+          description: Стан змінено; попередній стан запам'ятовано для скасування
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lab' }
+              examples:
+                defended: { $ref: '#/components/examples/LabDefended' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Перехід не дозволено поточним станом або даними роботи
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                notAllowed:
+                  summary: SC-09 — «повернута» лише зі «здана»
+                  value:
+                    code: transition_not_allowed
+                    message: Перехід «Виконується» → «Повернута на доопрацювання» не дозволено. Дозволені переходи — submitted, defended.
+                    details: { current_status: in_progress, allowed: [submitted, defended] }
+                maxRequired:
+                  summary: SC-12 — немає максимального балу
+                  value:
+                    code: max_score_required
+                    message: Спочатку задайте максимальний бал роботи (поле max_score).
+                    details: { field: max_score }
+                scoreOutOfRange:
+                  summary: SC-11 — бали понад максимум
+                  value:
+                    code: score_out_of_range
+                    message: Бали 11 перевищують максимальний бал 10.
+                    details: { field: score, max_score: 10 }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /disciplines/{discipline}/labs/{number}/undo:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+      - $ref: '#/components/parameters/Number'
+    post:
+      tags: [Життєвий цикл]
+      operationId: undoTransition
+      summary: Скасувати останній перехід (глибина — один крок)
+      x-req-ids: [REQ-F-012, REQ-F-025]
+      responses:
+        '200':
+          description: Робота повернута в попередній стан; при скасуванні захисту бали видалено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lab' }
+              examples:
+                undone: { $ref: '#/components/examples/LabNew' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Немає переходу, який можна скасувати
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                nothingToUndo:
+                  summary: SC-13 — повторне скасування
+                  value:
+                    code: undo_unavailable
+                    message: Немає переходу, який можна скасувати.
+                    details: { current_status: not_started }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+  /overview:
+    get:
+      tags: [Огляд]
+      operationId: getOverview
+      summary: Прострочені, повернуті на доопрацювання та роботи з найближчими дедлайнами
+      x-req-ids: [REQ-F-013, REQ-F-014, REQ-F-025]
+      responses:
+        '200':
+          description: Три блоки, кожен упорядкований за дедлайном (без дедлайну — в кінці), дисципліною, номером
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Overview' }
+              examples:
+                blocks:
+                  value:
+                    today: '2026-11-20'
+                    overdue:
+                      - { discipline: ООП, number: 2, title: Наслідування, deadline: '2026-11-19', link: null, notes: null, max_score: 10, score: null, status: in_progress, previous_status: not_started, overdue: true }
+                    returned: []
+                    upcoming:
+                      - { discipline: ООП, number: 1, title: Класи та об'єкти, deadline: '2026-11-25', link: null, notes: null, max_score: 10, score: null, status: not_started, previous_status: null, overdue: false }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
+components:
+  parameters:
+    Discipline:
+      name: discipline
+      in: path
+      required: true
+      description: Назва дисципліни (URL-кодована); пошук без урахування регістру й крайніх пробілів (REQ-F-022)
+      schema: { type: string, minLength: 1, maxLength: 100 }
+      example: ООП
+    Number:
+      name: number
+      in: path
+      required: true
+      description: Номер роботи в межах дисципліни
+      schema: { type: integer, minimum: 1 }
+      example: 1
+
+  responses:
+    BadRequest:
+      description: Запит некоректний сам по собі (REQ-F-020); дані не змінено
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            badDate:
+              summary: Неіснуюча дата
+              value:
+                code: invalid_value
+                message: Поле deadline має бути датою у форматі РРРР-ММ-ДД, отримано «2026-13-01».
+                details: { field: deadline, expected: YYYY-MM-DD }
+            badNumber:
+              summary: Номер не є цілим числом
+              value:
+                code: invalid_value
+                message: Поле number має бути цілим числом ≥ 1, отримано «abc».
+                details: { field: number, expected: integer >= 1 }
+            missingName:
+              summary: Порожня назва
+              value:
+                code: missing_field
+                message: Назва не може бути порожньою.
+                details: { field: name }
+            scoreNotAllowed:
+              summary: SC-23 — бали при переході не в defended
+              value:
+                code: invalid_value
+                message: Бали вказуються лише при переході в стан defended.
+                details: { field: score }
+    NotFound:
+      description: Дисципліну або роботу не знайдено
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            discipline:
+              value:
+                code: not_found
+                message: Дисципліну «Фізика» не знайдено.
+                details: { discipline: Фізика }
+            lab:
+              value:
+                code: not_found
+                message: Роботу №7 у дисципліні «ООП» не знайдено.
+                details: { discipline: ООП, number: 7 }
+    DataFileInvalid:
+      description: Файл даних пошкоджено (REQ-F-019); файл не змінено; шлях не розкривається (ADD-001 §4)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            corrupted:
+              value:
+                code: data_file_invalid
+                message: Файл даних пошкоджено або він має невідомий формат. Дані не змінено.
+
+  schemas:
+    Status:
+      type: string
+      description: Код стану з глосарію SRS
+      enum: [not_started, in_progress, submitted, returned, defended]
+    DisciplineName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '\S'
+      description: Назва дисципліни; крайні пробіли обрізаються; унікальна без урахування регістру
+    Discipline:
+      type: object
+      required: [name, lab_count]
+      properties:
+        name: { $ref: '#/components/schemas/DisciplineName' }
+        lab_count: { type: integer, minimum: 0, description: Кількість робіт (REQ-F-002) }
+    DisciplineCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { $ref: '#/components/schemas/DisciplineName' }
+    DisciplineRename:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { $ref: '#/components/schemas/DisciplineName' }
+    LabTitle:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+    Lab:
+      type: object
+      required: [discipline, number, title, deadline, link, notes, max_score, score, status, previous_status, overdue]
+      properties:
+        discipline: { $ref: '#/components/schemas/DisciplineName' }
+        number: { type: integer, minimum: 1 }
+        title: { $ref: '#/components/schemas/LabTitle' }
+        deadline: { type: string, format: date, nullable: true, description: 'Дата включно, до якої треба здати' }
+        link: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        max_score: { type: integer, minimum: 1, nullable: true }
+        score: { type: integer, minimum: 0, nullable: true, description: Лише в стані defended }
+        status: { $ref: '#/components/schemas/Status' }
+        previous_status:
+          type: string
+          nullable: true
+          enum: [not_started, in_progress, submitted, returned, defended, null]
+          description: Стан перед останнім переходом; null — скасовувати нічого
+        overdue: { type: boolean, description: Обчислювана ознака прострочення (REQ-F-013) }
+    LabCreate:
+      type: object
+      required: [number, title]
+      additionalProperties: false
+      properties:
+        number: { type: integer, minimum: 1 }
+        title: { $ref: '#/components/schemas/LabTitle' }
+        deadline: { type: string, format: date, nullable: true }
+        link: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        max_score: { type: integer, minimum: 1, nullable: true }
+    LabUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      description: Лише передані поля змінюються; null видаляє необов'язкове значення. Стан тут не змінюється.
+      properties:
+        number: { type: integer, minimum: 1 }
+        title: { $ref: '#/components/schemas/LabTitle' }
+        deadline: { type: string, format: date, nullable: true }
+        link: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        max_score: { type: integer, minimum: 1, nullable: true }
+    TransitionRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { $ref: '#/components/schemas/Status' }
+        score: { type: integer, minimum: 0, description: Обов'язкове лише для status = defended }
+    Overview:
+      type: object
+      required: [today, overdue, returned, upcoming]
+      properties:
+        today: { type: string, format: date, description: 'Дата, відносно якої обчислено огляд' }
+        overdue: { type: array, items: { $ref: '#/components/schemas/Lab' } }
+        returned: { type: array, items: { $ref: '#/components/schemas/Lab' } }
+        upcoming: { type: array, items: { $ref: '#/components/schemas/Lab' }, description: 'Дедлайн у вікні сьогодні…+7 днів, стан not_started/in_progress/submitted' }
+    Summary:
+      type: object
+      required: [discipline, defended, total, score_sum, max_score_sum]
+      properties:
+        discipline: { $ref: '#/components/schemas/DisciplineName' }
+        defended: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        score_sum: { type: integer, minimum: 0 }
+        max_score_sum: { type: integer, minimum: 0 }
+    Error:
+      type: object
+      required: [code, message]
+      description: Єдина модель помилки для всіх відповідей 4xx/5xx
+      properties:
+        code:
+          type: string
+          enum: [invalid_value, missing_field, not_found, already_exists, confirmation_required,
+                 transition_not_allowed, max_score_required, score_out_of_range,
+                 max_score_below_score, undo_unavailable, data_file_invalid]
+        message: { type: string, description: Повідомлення українською з причиною та підказкою (REQ-NF-006) }
+        details: { type: object, additionalProperties: true, description: 'Машинно-читані подробиці (поле, очікуваний формат, поточний стан тощо)' }
+
+  examples:
+    LabNew:
+      value: { discipline: ООП, number: 1, title: Класи та об'єкти, deadline: '2026-11-25', link: null, notes: null, max_score: 10, score: null, status: not_started, previous_status: null, overdue: false }
+    LabOverdue:
+      value: { discipline: ООП, number: 2, title: Наслідування, deadline: '2026-11-19', link: null, notes: null, max_score: 10, score: null, status: in_progress, previous_status: not_started, overdue: true }
+    LabDefended:
+      value: { discipline: ООП, number: 3, title: Поліморфізм, deadline: '2026-11-10', link: null, notes: null, max_score: 10, score: 8, status: defended, previous_status: submitted, overdue: false }

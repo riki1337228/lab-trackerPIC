@@ -13,17 +13,21 @@ LT-11,Test,3,"Тести дисциплін: додавання, перейме�
 LT-12,Test,3,"Тести робіт: додавання, редагування, видалення, список, картка, відображення, некоректне введення",REQ-F-004;REQ-F-005;REQ-F-006;REQ-F-007;REQ-F-008;REQ-F-020;REQ-F-024,SC-04;SC-05;SC-06,LT-02,Agent,1,1.5,0
 LT-13,Test,3,"Тести дедлайнів і огляду: прострочення, команда upcoming, підсумок",REQ-F-013;REQ-F-014;REQ-F-015,SC-15;SC-16;SC-17;SC-18;SC-19;SC-24,LT-02,Agent,1,1,0
 LT-14,Test,3,Тести щоденного нагадування,REQ-F-016,SC-20;SC-21;SC-25,LT-02,Agent,1,1,0
-LT-15,Gate,3,TEST-GATE-2: людський перегляд тестів функцій перед реалізацією,REQ-F-001;REQ-F-002;REQ-F-003;REQ-F-004;REQ-F-005;REQ-F-006;REQ-F-007;REQ-F-008;REQ-F-013;REQ-F-014;REQ-F-015;REQ-F-016;REQ-F-020;REQ-F-021;REQ-F-022;REQ-F-023;REQ-F-024;REQ-NF-004;REQ-NF-005;REQ-NF-006,,LT-10;LT-11;LT-12;LT-13;LT-14;LT-28,Human,2,0,3
+LT-15,Gate,3,TEST-GATE-2: людський перегляд тестів функцій перед реалізацією,REQ-F-001;REQ-F-002;REQ-F-003;REQ-F-004;REQ-F-005;REQ-F-006;REQ-F-007;REQ-F-008;REQ-F-013;REQ-F-014;REQ-F-015;REQ-F-016;REQ-F-020;REQ-F-021;REQ-F-022;REQ-F-023;REQ-F-024;REQ-NF-004;REQ-NF-005;REQ-NF-006;REQ-F-025;REQ-NF-009,,LT-10;LT-11;LT-12;LT-13;LT-14;LT-28;LT-31,Human,2,0,3
 LT-16,Feature,3,Дисципліни: команди discipline add/rename/list/remove,REQ-F-001;REQ-F-002;REQ-F-003;REQ-F-021;REQ-F-022;REQ-F-023;REQ-NF-005;REQ-NF-006,SC-01;SC-02;SC-03;SC-26;SC-27,LT-15,Agent,1,1.5,0
 LT-17,Feature,3,"Роботи: команди lab add/edit/remove/list/show, відображення станів",REQ-F-004;REQ-F-005;REQ-F-006;REQ-F-007;REQ-F-008;REQ-F-020;REQ-F-024;REQ-NF-005;REQ-NF-006,SC-04;SC-05;SC-06,LT-16,Agent,1,2,0
 LT-18,Feature,3,"Дедлайни й огляд: ознака прострочення, команди upcoming і summary",REQ-F-013;REQ-F-014;REQ-F-015;REQ-NF-005;REQ-NF-006,SC-15;SC-16;SC-17;SC-18;SC-19;SC-24,LT-17,Agent,1,1.5,0
 LT-19,Feature,3,Щоденне нагадування,REQ-F-016;REQ-NF-005;REQ-NF-006,SC-20;SC-21;SC-25,LT-18,Agent,1,1,0
 LT-20,Verification,3,Верифікація функцій: усі BDD-сценарії SC-01…27 і критерії прийняття REQ-F,REQ-F-001;REQ-F-002;REQ-F-003;REQ-F-004;REQ-F-005;REQ-F-006;REQ-F-007;REQ-F-008;REQ-F-013;REQ-F-014;REQ-F-015;REQ-F-016;REQ-F-020;REQ-F-021;REQ-F-022;REQ-F-023;REQ-F-024,ALL,LT-19,Joint,1,1,2
 LT-21,Test,4,Тест продуктивності на наборі 20 дисциплін / 300 робіт,REQ-NF-001,,LT-02,Agent,1,1,0
-LT-22,Verification,4,"Верифікація наскрізних NFR: продуктивність, офлайн-робота, мова й формати, довідка та повідомлення про помилки, CI Windows+Linux",REQ-NF-001;REQ-NF-003;REQ-NF-004;REQ-NF-005;REQ-NF-006,,LT-04;LT-20;LT-21,Joint,1,1,1.5
+LT-22,Verification,4,"Верифікація наскрізних NFR: продуктивність, офлайн-робота, мова й формати, довідка та повідомлення про помилки, CI Windows+Linux",REQ-NF-001;REQ-NF-003;REQ-NF-004;REQ-NF-005;REQ-NF-006;REQ-F-025;REQ-NF-009,,LT-04;LT-20;LT-21;LT-32,Joint,1,1,1.5
 LT-23,Documentation,4,"Посібник користувача в README: встановлення, команди, приклади, формати",REQ-NF-006,,LT-20,Agent,1,1,0.5
 LT-24,Documentation,4,"Оновлення матриці простежуваності: тести, код, документація",ALL,,LT-22;LT-23,Agent,1,0.5,0.5
 LT-25,Validation,5,Валідація задуму: студент кілька днів веде облік своїх реальних лабораторних,ALL,,LT-22;LT-23,Human,3,0,3
 LT-26,Gate,5,RELEASE-GATE: прийняття версії 1.0 за SRS §8,ALL,,LT-24;LT-25,Human,1,0,1.5
 LT-27,Specification,0,Зібрати PDF зі spec/srs.tex (spec-v1.0) і перевірити компіляцію,ALL,,,Joint,1,0.5,0.5
 LT-28,Test,3,"Тести наскрізних NFR: відсутність мережевих модулів, українські повідомлення, формати дат, --help, 5 класів помилок",REQ-NF-004;REQ-NF-005;REQ-NF-006,SC-09,LT-02,Agent,1,1,0
+LT-29,Addendum,0,"ADD-001: локальний REST API (REQ-F-025, REQ-NF-009) та правила подання даних в API",REQ-F-025;REQ-NF-009;REQ-NF-004;REQ-NF-005;REQ-NF-006;REQ-F-024;REQ-F-003,,,Joint,1,1,1
+LT-30,Gate,0,API-GATE: затвердження контракту OpenAPI до серверної реалізації,REQ-F-025;REQ-NF-009,,LT-29,Human,1,0,1.5
+LT-31,Test,3,"Контрактні тести REST API за spec/api/openapi.yaml (схеми, коди стану, модель помилок)",REQ-F-025;REQ-NF-009,,LT-02;LT-30,Agent,1,1.5,0
+LT-32,Feature,3,Локальний REST API на 127.0.0.1 поверх спільного ядра,REQ-F-025;REQ-NF-009,,LT-15;LT-18,Agent,1,2,0

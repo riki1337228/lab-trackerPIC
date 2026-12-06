@@ -1,0 +1,16 @@
+# Конфігурація автоматичного валідатора контракту (Redocly CLI)
+# Запуск: npx @redocly/cli@1.34.3 lint spec/api/openapi.yaml --config spec/api/redocly.yaml
+extends:
+  - recommended
+rules:
+  # Навчальний проєкт без публікації — ліцензія не визначається.
+  info-license: off
+  # Автентифікація навмисно відсутня (REQ-NF-009, C4) і задекларована явно через `security: []`.
+  security-defined: error
+  # Операції без параметрів і тіла (GET /disciplines, /summary, /overview) не мають клієнтських помилок:
+  # штучні 4xx-відповіді не додаються, щоб не вводити поведінку, якої немає в SRS.
+  operation-4xx-response:
+    severity: warn
+apis:
+  lab-tracker:
+    root: openapi.yaml
