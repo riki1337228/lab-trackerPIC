@@ -2,7 +2,7 @@
 
 ## Система багтрекінгу
 
-**GitHub Issues** у репозиторії [lab-trackerPIC](https://github.com/riki1337228/lab-trackerPIC/issues) і дошка **GitHub Projects** «Lab Tracker v1.0».
+**GitHub Issues** у репозиторії [lab-trackerPIC](https://github.com/riki1337228/lab-trackerPIC/issues) (тікет `LT-n` = issue `#n`) і дошка **GitHub Projects** [«Lab Tracker v1.0»](https://github.com/users/riki1337228/projects/2) з полями Status, «Початок», «Кінець» (дати з [schedule.md](schedule.md); для вигляду Roadmap/Гант).
 
 | Потреба SDD | Засіб GitHub |
 |---|---|
