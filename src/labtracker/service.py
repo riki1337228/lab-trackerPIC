@@ -100,11 +100,12 @@ class Service:
 
     @staticmethod
     def _discipline(data: Data, name) -> Discipline:
-        wanted = name.strip() if isinstance(name, str) else name
-        for d in data.disciplines:
-            if isinstance(name, str) and same_name(d.name, name):
-                return d
-        raise DomainError("not_found", f"Дисципліну «{wanted}» не знайдено.", {"discipline": wanted})
+        if isinstance(name, str):
+            found = next((d for d in data.disciplines if same_name(d.name, name)), None)
+            if found:
+                return found
+            name = name.strip()
+        raise DomainError("not_found", f"Дисципліну «{name}» не знайдено.", {"discipline": name})
 
     @staticmethod
     def _lab(d: Discipline, number: int) -> Lab:
@@ -113,6 +114,24 @@ class Service:
                 return lab
         raise DomainError("not_found", f"Роботу №{number} у дисципліні «{d.name}» не знайдено.",
                           {"discipline": d.name, "number": number})
+
+    def _locate(self, data: Data, discipline: str, number: int) -> tuple[Discipline, Lab]:
+        d = self._discipline(data, discipline)
+        return d, self._lab(d, number)
+
+    @staticmethod
+    def _ensure_name_free(data: Data, name: str, owner: Discipline | None = None) -> None:
+        """REQ-F-001/F-002: назви дисциплін унікальні без урахування регістру (власна назва — не конфлікт)."""
+        for other in data.disciplines:
+            if other is not owner and same_name(other.name, name):
+                raise DomainError("already_exists", f"Дисципліна «{other.name}» вже існує.", {"field": "name", "value": name})
+
+    @staticmethod
+    def _ensure_number_free(d: Discipline, number: int, owner: Lab | None = None) -> None:
+        """REQ-F-004/F-005: номер роботи унікальний у межах дисципліни."""
+        if any(lab is not owner and lab.number == number for lab in d.labs):
+            raise DomainError("already_exists", f"Робота №{number} у дисципліні «{d.name}» вже існує.",
+                              {"field": "number", "value": number})
 
     def _view(self, d: Discipline, lab: Lab, today: date) -> dict:
         return {"discipline": d.name, "number": lab.number, "title": lab.title,
@@ -131,9 +150,7 @@ class Service:
     def create_discipline(self, name) -> dict:
         name = clean_name(name)
         data = self._load()
-        for d in data.disciplines:
-            if same_name(d.name, name):
-                raise DomainError("already_exists", f"Дисципліна «{d.name}» вже існує.", {"field": "name", "value": name})
+        self._ensure_name_free(data, name)
         data.disciplines.append(Discipline(name))
         self._save(data)
         journal.log_event("discipline.created", discipline=name)
@@ -143,9 +160,7 @@ class Service:
         new_name = clean_name(new_name)
         data = self._load()
         d = self._discipline(data, name)
-        for other in data.disciplines:
-            if other is not d and same_name(other.name, new_name):
-                raise DomainError("already_exists", f"Дисципліна «{other.name}» вже існує.", {"field": "name", "value": new_name})
+        self._ensure_name_free(data, new_name, owner=d)
         old, d.name = d.name, new_name
         self._save(data)
         journal.log_event("discipline.renamed", **{"from": old, "to": new_name})
@@ -172,9 +187,7 @@ class Service:
         fields = _lab_payload(payload, required=True)
         data = self._load()
         d = self._discipline(data, discipline)
-        if any(lab.number == fields["number"] for lab in d.labs):
-            raise DomainError("already_exists", f"Робота №{fields['number']} у дисципліні «{d.name}» вже існує.",
-                              {"field": "number", "value": fields["number"]})
+        self._ensure_number_free(d, fields["number"])
         lab = Lab(**fields)
         d.labs.append(lab)
         self._save(data)
@@ -182,19 +195,15 @@ class Service:
         return self._view(d, lab, self.today())
 
     def get_lab(self, discipline: str, number: int) -> dict:
-        data = self._load()
-        d = self._discipline(data, discipline)
-        return self._view(d, self._lab(d, number), self.today())
+        d, lab = self._locate(self._load(), discipline, number)
+        return self._view(d, lab, self.today())
 
     def update_lab(self, discipline: str, number: int, payload: dict) -> dict:
         fields = _lab_payload(payload, required=False)
         data = self._load()
-        d = self._discipline(data, discipline)
-        lab = self._lab(d, number)
-        new_number = fields.get("number", lab.number)
-        if new_number != lab.number and any(x.number == new_number for x in d.labs):
-            raise DomainError("already_exists", f"Робота №{new_number} у дисципліні «{d.name}» вже існує.",
-                              {"field": "number", "value": new_number})
+        d, lab = self._locate(data, discipline, number)
+        if "number" in fields:
+            self._ensure_number_free(d, fields["number"], owner=lab)
         if "max_score" in fields and lab.score is not None:  # REQ-F-005: не менше за отримані бали
             new_max = fields["max_score"]
             if new_max is None or new_max < lab.score:
@@ -209,8 +218,8 @@ class Service:
 
     def delete_lab(self, discipline: str, number: int) -> None:
         data = self._load()
-        d = self._discipline(data, discipline)
-        d.labs.remove(self._lab(d, number))
+        d, lab = self._locate(data, discipline, number)
+        d.labs.remove(lab)
         self._save(data)
         journal.log_event("lab.deleted", discipline=d.name, number=number)
 
@@ -218,23 +227,21 @@ class Service:
     def change_status(self, discipline: str, number: int, status, score=None) -> dict:
         if status is None:
             raise DomainError("missing_field", "Вкажіть новий стан (поле status).", {"field": "status"})
-        data = self._load()
-        d = self._discipline(data, discipline)
-        lab = self._lab(d, number)
-        old = lab.status
-        lab.status, lab.previous_status, lab.score = lifecycle.apply_transition(lab.status, lab.max_score, status, score)
-        self._save(data)
-        journal.log_event("lab.status_changed", discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
-        return self._view(d, lab, self.today())
+        return self._apply(discipline, number, "lab.status_changed",
+                           lambda lab: lifecycle.apply_transition(lab.status, lab.max_score, status, score))
 
     def undo(self, discipline: str, number: int) -> dict:
+        return self._apply(discipline, number, "lab.undone",
+                           lambda lab: lifecycle.apply_undo(lab.status, lab.previous_status, lab.score))
+
+    def _apply(self, discipline: str, number: int, event: str, step) -> dict:
+        """Спільний хід зміни стану: правило з lifecycle -> (status, previous_status, score), збереження, журнал."""
         data = self._load()
-        d = self._discipline(data, discipline)
-        lab = self._lab(d, number)
+        d, lab = self._locate(data, discipline, number)
         old = lab.status
-        lab.status, lab.previous_status, lab.score = lifecycle.apply_undo(lab.status, lab.previous_status, lab.score)
+        lab.status, lab.previous_status, lab.score = step(lab)
         self._save(data)
-        journal.log_event("lab.undone", discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
+        journal.log_event(event, discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
         return self._view(d, lab, self.today())
 
     # --- огляд ---

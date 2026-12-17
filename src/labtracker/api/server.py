@@ -12,11 +12,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .. import journal
-from ..errors import DomainError
+from ..errors import CODES, DomainError
 from ..service import Service
 
 HOST = "127.0.0.1"
-HTTP_STATUS = {"invalid_value": 400, "missing_field": 400, "not_found": 404, "data_file_invalid": 500}  # інше — 409
+HTTP_STATUS = {  # код єдиної моделі помилок -> статус HTTP (spec/api/openapi.yaml, components/responses)
+    "invalid_value": 400, "missing_field": 400, "not_found": 404,
+    "already_exists": 409, "confirmation_required": 409, "transition_not_allowed": 409, "max_score_required": 409,
+    "score_out_of_range": 409, "max_score_below_score": 409, "undo_unavailable": 409,
+    "data_file_invalid": 500, "internal_error": 500,
+}
+assert set(HTTP_STATUS) == set(CODES), "кожен код помилки повинен мати статус HTTP"
+INTERNAL_MESSAGE = "Внутрішня помилка сервера. Подробиці — у журналі."
 _D, _N = r"(?P<d>[^/]+)", r"(?P<n>[^/]+)"
 ROUTES = [  # (метод, шаблон шляху, назва обробника) — у порядку paths контракту
     ("GET", r"/disciplines", "list_disciplines"),
@@ -63,6 +70,17 @@ def _confirm(query: dict) -> bool:
         raise DomainError("invalid_value", f"Параметр confirm має бути true або false, отримано «{value}».",
                           {"field": "confirm", "expected": "true | false"})
     return value == "true"
+
+
+def _json_body(raw: bytes):
+    try:
+        return json.loads(raw.decode("utf-8")) if raw else None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise DomainError("invalid_value", "Тіло запиту має бути коректним JSON.", {"expected": "object"}) from None
+
+
+def _error_body(e: DomainError) -> dict:
+    return {"code": e.code, "message": e.message, **({"details": e.details} if e.details else {})}
 
 
 def _location_discipline(name: str) -> str:
@@ -155,13 +173,11 @@ def make_server(service: Service, port: int) -> ThreadingHTTPServer:
             try:
                 status, body, headers = self._route(method, url, raw)
             except DomainError as e:
-                status, headers = HTTP_STATUS.get(e.code, 409), {}
-                body = {"code": e.code, "message": e.message, **({"details": e.details} if e.details else {})}
+                status, body, headers = HTTP_STATUS[e.code], _error_body(e), {}
                 journal.log_event("request.rejected", level="ERROR" if status >= 500 else "WARNING",
                                   code=e.code, method=method, path=path)
-            except Exception as e:  # непередбачена помилка: контракт не має для неї окремого коду (див. logs/verification.md)
-                status, headers = 500, {}
-                body = {"code": "internal_error", "message": "Внутрішня помилка сервера. Подробиці — у журналі."}
+            except Exception as e:  # ADD-003: непередбачена помилка -> 500 internal_error, подробиці лише в журналі
+                status, body, headers = 500, _error_body(DomainError("internal_error", INTERNAL_MESSAGE)), {}
                 journal.log_event("server.error", level="ERROR", method=method, path=path,
                                   error=repr(e), trace=traceback.format_exc(limit=5))
             self._send(status, body, headers)
@@ -180,10 +196,7 @@ def make_server(service: Service, port: int) -> ThreadingHTTPServer:
                 args = {k: (unquote(v) if k == "d" else v) for k, v in match.groupdict().items()}
                 args["query"] = parse_qs(url.query, keep_blank_values=True)
                 if method in ("POST", "PATCH") and handler != "undo":
-                    try:
-                        args["body"] = json.loads(raw.decode("utf-8")) if raw else None
-                    except (UnicodeDecodeError, json.JSONDecodeError):
-                        raise DomainError("invalid_value", "Тіло запиту має бути коректним JSON.", {"expected": "object"}) from None
+                    args["body"] = _json_body(raw)
                 with lock:
                     return getattr(api, handler)(**args)
             if known_path:
