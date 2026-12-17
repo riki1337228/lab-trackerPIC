@@ -9,7 +9,7 @@ from typing import Callable
 
 from . import config, journal, lifecycle
 from .errors import DomainError
-from .model import Data, Discipline, Lab, clean_name, clean_title, same_name
+from .model import Data, Discipline, Lab, StatusChange, clean_name, clean_title, same_name
 from .ordering import ukr_key
 from .storage import JsonStore
 
@@ -227,26 +227,32 @@ class Service:
     def change_status(self, discipline: str, number: int, status, score=None) -> dict:
         if status is None:
             raise DomainError("missing_field", "Вкажіть новий стан (поле status).", {"field": "status"})
-        return self._apply(discipline, number, "lab.status_changed",
+        return self._apply(discipline, number, "transition",
                            lambda lab: lifecycle.apply_transition(lab.status, lab.max_score, status, score))
 
     def undo(self, discipline: str, number: int) -> dict:
-        return self._apply(discipline, number, "lab.undone",
+        return self._apply(discipline, number, "undo",
                            lambda lab: lifecycle.apply_undo(lab.status, lab.previous_status, lab.score))
 
-    def _apply(self, discipline: str, number: int, event: str, step) -> dict:
-        """Спільний хід зміни стану: правило з lifecycle -> (status, previous_status, score), збереження, журнал."""
-        data = self._load()
+    _EVENTS = {"transition": "lab.status_changed", "undo": "lab.undone"}
+
+    def _apply(self, discipline: str, number: int, kind: str, step) -> dict:
+        """Спільний хід зміни стану: правило з lifecycle -> (status, previous_status, score), запис історії
+        (ADD-004, REQ-F-026), збереження, журнал. Відхилений крок (DomainError) нічого не змінює."""
+        data, today = self._load(), self.today()
         d, lab = self._locate(data, discipline, number)
         old = lab.status
         lab.status, lab.previous_status, lab.score = step(lab)
+        lab.history.append(StatusChange(today, kind, old, lab.status, lab.score))
         self._save(data)
-        journal.log_event(event, discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
-        return self._view(d, lab, self.today())
+        journal.log_event(self._EVENTS[kind], discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
+        return self._view(d, lab, today)
 
     def lab_history(self, discipline: str, number: int) -> list[dict]:
         """ADD-004, REQ-F-027: історія станів роботи в порядку додавання."""
-        raise NotImplementedError("ADD-004: реалізація після TEST-GATE-3")
+        _, lab = self._locate(self._load(), discipline, number)
+        return [{"at": r.at.isoformat(), "kind": r.kind, "from": r.from_status, "to": r.to_status, "score": r.score}
+                for r in lab.history]
 
     # --- огляд ---
     def overview(self) -> dict:

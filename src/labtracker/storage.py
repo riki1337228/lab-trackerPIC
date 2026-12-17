@@ -1,4 +1,4 @@
-"""Файл даних JSON (SRS §6.2; REQ-F-017…F-019, REQ-NF-002)."""
+"""Файл даних JSON (SRS §6.2; REQ-F-017…F-019, REQ-NF-002; ADD-004: REQ-NF-012 — формат 2 з історією станів)."""
 import json
 import os
 from pathlib import Path
@@ -6,9 +6,10 @@ from pathlib import Path
 from .config import parse_date
 from .errors import DomainError
 from .lifecycle import STATUSES
-from .model import NAME_MAX, TITLE_MAX, Data, Discipline, Lab
+from .model import CHANGE_KINDS, NAME_MAX, TITLE_MAX, Data, Discipline, Lab, StatusChange
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # записується завжди (REQ-NF-012)
+READABLE_VERSIONS = (1, 2)  # версія 1 — без історії станів
 INVALID_MESSAGE = "Файл даних пошкоджено або він має невідомий формат. Дані не змінено."
 
 
@@ -55,7 +56,25 @@ def _field(obj: dict, key: str):
     return obj[key]
 
 
-def _parse_lab(obj) -> Lab:
+def _history(raw) -> list[StatusChange]:
+    if not isinstance(raw, list):
+        raise _Bad("history має бути масивом")
+    out = []
+    for r in raw:
+        if not isinstance(r, dict):
+            raise _Bad("запис історії має бути об'єктом")
+        at = _date(_field(r, "at"))
+        if at is None:
+            raise _Bad("запис історії без дати")
+        kind = _field(r, "kind")
+        if kind not in CHANGE_KINDS:
+            raise _Bad(f"невідомий вид запису історії {kind!r}")
+        out.append(StatusChange(at, kind, _status(_field(r, "from")), _status(_field(r, "to")),
+                                _int(_field(r, "score"), 0, nullable=True)))
+    return out
+
+
+def _parse_lab(obj, version: int) -> Lab:
     if not isinstance(obj, dict):
         raise _Bad("робота має бути об'єктом")
     lab = Lab(
@@ -64,6 +83,7 @@ def _parse_lab(obj) -> Lab:
         notes=_text(_field(obj, "notes"), nullable=True), max_score=_int(_field(obj, "max_score"), 1, nullable=True),
         score=_int(_field(obj, "score"), 0, nullable=True), status=_status(_field(obj, "status")),
         previous_status=_status(_field(obj, "previous_status"), nullable=True),
+        history=_history(_field(obj, "history")) if version >= 2 else [],
     )
     if lab.status == "defended":  # SRS §3: бали обов'язкові в стані defended і не більші за максимум
         if lab.score is None or lab.max_score is None or lab.score > lab.max_score:
@@ -77,7 +97,7 @@ def _parse(obj) -> Data:
     if not isinstance(obj, dict):
         raise _Bad("корінь має бути об'єктом")
     version = _field(obj, "format_version")
-    if version != FORMAT_VERSION or isinstance(version, bool):
+    if isinstance(version, bool) or version not in READABLE_VERSIONS:
         raise _Bad(f"непідтримувана версія формату {version!r}")
     disciplines_raw = _field(obj, "disciplines")
     if not isinstance(disciplines_raw, list):
@@ -94,7 +114,7 @@ def _parse(obj) -> Data:
         labs_raw = _field(d, "labs")
         if not isinstance(labs_raw, list):
             raise _Bad("labs має бути масивом")
-        labs = [_parse_lab(x) for x in labs_raw]
+        labs = [_parse_lab(x, version) for x in labs_raw]
         if len({lab.number for lab in labs}) != len(labs):
             raise _Bad(f"дублікат номера роботи в дисципліні {name!r}")
         disciplines.append(Discipline(name, labs))
@@ -104,7 +124,9 @@ def _parse(obj) -> Data:
 def _lab_to_json(lab: Lab) -> dict:
     return {"number": lab.number, "title": lab.title, "deadline": lab.deadline.isoformat() if lab.deadline else None,
             "link": lab.link, "notes": lab.notes, "max_score": lab.max_score, "score": lab.score,
-            "status": lab.status, "previous_status": lab.previous_status}
+            "status": lab.status, "previous_status": lab.previous_status,
+            "history": [{"at": r.at.isoformat(), "kind": r.kind, "from": r.from_status, "to": r.to_status, "score": r.score}
+                        for r in lab.history]}
 
 
 def _to_json(data: Data) -> dict:

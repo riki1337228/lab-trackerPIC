@@ -5,6 +5,7 @@ from datetime import date
 from .errors import DomainError
 
 NAME_MAX, TITLE_MAX = 100, 200
+CHANGE_KINDS = ("transition", "undo")  # ADD-004: види записів історії
 
 
 @dataclass
@@ -41,7 +42,7 @@ class Discipline:
 class Data:
     disciplines: list[Discipline] = field(default_factory=list)
     last_reminder: date | None = None
-    format_version: int = 1
+    format_version: int = 2  # ADD-004, REQ-NF-012
 
 
 def _clean_text(value, field_name: str, limit: int, what: str) -> str:
