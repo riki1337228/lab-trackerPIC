@@ -2,6 +2,10 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+from .errors import DomainError
+
+NAME_MAX, TITLE_MAX = 100, 200
+
 
 @dataclass
 class Lab:
@@ -29,16 +33,28 @@ class Data:
     format_version: int = 1
 
 
+def _clean_text(value, field_name: str, limit: int, what: str) -> str:
+    if not isinstance(value, str):
+        raise DomainError("invalid_value", f"{what} має бути рядком.", {"field": field_name, "expected": "string"})
+    text = value.strip()
+    if not text:
+        raise DomainError("missing_field", f"{what} не може бути порожньою.", {"field": field_name})
+    if len(text) > limit:
+        raise DomainError("invalid_value", f"{what} довша за {limit} символів ({len(text)}).",
+                          {"field": field_name, "expected": f"1..{limit} символів"})
+    return text
+
+
 def clean_name(value) -> str:
     """Назва дисципліни: рядок, обрізаний від крайніх пробілів, 1…100 символів. Інакше — DomainError."""
-    raise NotImplementedError
+    return _clean_text(value, "name", NAME_MAX, "Назва дисципліни")
 
 
 def clean_title(value) -> str:
     """Назва роботи: рядок, обрізаний, 1…200 символів. Інакше — DomainError."""
-    raise NotImplementedError
+    return _clean_text(value, "title", TITLE_MAX, "Назва роботи")
 
 
 def same_name(a: str, b: str) -> bool:
     """Порівняння назв без урахування регістру й крайніх пробілів (REQ-F-022)."""
-    raise NotImplementedError
+    return a.strip().casefold() == b.strip().casefold()
