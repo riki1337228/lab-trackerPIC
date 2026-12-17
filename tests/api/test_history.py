@@ -69,7 +69,8 @@ class LabHistory(ApiTestCase):
         self.error("GET", OOP + "/labs/9/history", status=404, code="not_found")
         self.error("GET", "/disciplines/" + q("Фізика") + "/labs/1/history", status=404, code="not_found")
         self.error("GET", OOP + "/labs/abc/history", status=400, code="invalid_value")
-        self.error("POST", OOP + "/labs/1/history", {}, status=400, code="invalid_value")  # лише GET
+        status, _, body = self.call("POST", OOP + "/labs/1/history", {})  # лише GET; операції POST у контракті немає,
+        self.assertEqual((status, body["code"]), (400, "invalid_value"))  # тому без звірки з ним (як невідомий маршрут)
 
     def test_no_notes_or_links_in_history_and_file(self):  # REQ-F-026, ADD-002
         self.ok("POST", OOP + "/labs/1/transitions", {"status": "submitted"})
