@@ -29,6 +29,10 @@ class IsolatedTestCase(unittest.TestCase):
         os.environ.pop("LABTRACKER_PORT", None)
 
     def tearDown(self):
+        run_log = os.environ.get("LABTRACKER_RUN_LOG")  # журнал прогону для аналізу (REQ-NF-011)
+        if run_log and self.log_file.exists():
+            with open(run_log, "a", encoding="utf-8") as out:
+                out.write(self.log_file.read_text(encoding="utf-8"))
         for k, v in self._saved_env.items():
             if v is None:
                 os.environ.pop(k, None)
