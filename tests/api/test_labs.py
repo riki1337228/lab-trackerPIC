@@ -66,6 +66,10 @@ class CardAndList(ApiTestCase):
         self.assertEqual([x["number"] for x in self.ok("GET", OOP + "/labs")], [2, 3, 10])
         self.error("GET", "/labs?discipline=" + q("Фізика"), status=404, code="not_found")
 
+    def test_empty_discipline_filter_rejected(self):  # ADD-003: порожній параметр discipline — 400 (додано під час верифікації)
+        err = self.error("GET", "/labs?discipline=", status=400, code="invalid_value")
+        self.assertEqual(err["details"], {"field": "discipline"})
+
 
 class Update(ApiTestCase):
     def setUp(self):
