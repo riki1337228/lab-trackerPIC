@@ -17,6 +17,11 @@ class StatusChange:
     to_status: str
     score: int | None = None
 
+    def as_dict(self) -> dict:
+        """Подання запису і у файлі даних, і в API (однакові поля: ADD-004, REQ-F-026)."""
+        return {"at": self.at.isoformat(), "kind": self.kind, "from": self.from_status, "to": self.to_status,
+                "score": self.score}
+
 
 @dataclass
 class Lab:

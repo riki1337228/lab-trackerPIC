@@ -18,12 +18,12 @@ api (HTTP, 127.0.0.1)  ──►  service (сценарії використан
 | config | `labtracker/config.py` | Змінні `LABTRACKER_DATA`, `LABTRACKER_TODAY`, `LABTRACKER_LOG`, `LABTRACKER_PORT`; поточна дата | NF-008, NF-009, NF-010 |
 | errors | `labtracker/errors.py` | Помилка предметної області з кодом єдиної моделі помилок | NF-006, F-020 |
 | lifecycle | `labtracker/lifecycle.py` | Стани, таблиця переходів, бали, скасування, ознака прострочення; без вводу-виводу | F-009…F-013, NF-007 |
-| model | `labtracker/model.py` | Сутності «дисципліна» й «робота», правила атрибутів | F-001, F-004, F-005 |
+| model | `labtracker/model.py` | Сутності «дисципліна», «робота», «запис історії станів», правила атрибутів | F-001, F-004, F-005, F-026 |
 | ordering | `labtracker/ordering.py` | Порядок за українською абеткою | F-023 |
-| storage | `labtracker/storage.py` | Читання й перевірка файлу даних, атомарний запис | F-017…F-019, NF-002 |
+| storage | `labtracker/storage.py` | Читання й перевірка файлу даних (версії 1 і 2), атомарний запис версії 2 | F-017…F-019, NF-002, NF-012 |
 | journal | `labtracker/journal.py` | Запис подій у журнал JSON Lines | NF-010 |
 | logreport | `labtracker/logreport.py` | Підсумок журналу | NF-011 |
-| service | `labtracker/service.py` | Сценарії використання: дисципліни, роботи, переходи, огляд, підсумок | F-001…F-015, F-021…F-024 |
+| service | `labtracker/service.py` | Сценарії використання: дисципліни, роботи, переходи, історія станів, огляд, підсумок | F-001…F-015, F-021…F-024, F-026, F-027 |
 | api | `labtracker/api/` | HTTP-сервер на 127.0.0.1, маршрути контракту, перетворення помилок у коди стану, журнал запитів | F-025, NF-009 |
 
 ## Правила

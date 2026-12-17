@@ -33,8 +33,10 @@ def _text(value, limit: int | None = None, nullable: bool = False):
     return value
 
 
-def _date(value):
+def _date(value, nullable: bool = True):
     if value is None:
+        if not nullable:
+            raise _Bad("відсутня дата")
         return None
     try:
         return parse_date(value)
@@ -63,13 +65,10 @@ def _history(raw) -> list[StatusChange]:
     for r in raw:
         if not isinstance(r, dict):
             raise _Bad("запис історії має бути об'єктом")
-        at = _date(_field(r, "at"))
-        if at is None:
-            raise _Bad("запис історії без дати")
         kind = _field(r, "kind")
         if kind not in CHANGE_KINDS:
             raise _Bad(f"невідомий вид запису історії {kind!r}")
-        out.append(StatusChange(at, kind, _status(_field(r, "from")), _status(_field(r, "to")),
+        out.append(StatusChange(_date(_field(r, "at"), nullable=False), kind, _status(_field(r, "from")), _status(_field(r, "to")),
                                 _int(_field(r, "score"), 0, nullable=True)))
     return out
 
@@ -125,8 +124,7 @@ def _lab_to_json(lab: Lab) -> dict:
     return {"number": lab.number, "title": lab.title, "deadline": lab.deadline.isoformat() if lab.deadline else None,
             "link": lab.link, "notes": lab.notes, "max_score": lab.max_score, "score": lab.score,
             "status": lab.status, "previous_status": lab.previous_status,
-            "history": [{"at": r.at.isoformat(), "kind": r.kind, "from": r.from_status, "to": r.to_status, "score": r.score}
-                        for r in lab.history]}
+            "history": [r.as_dict() for r in lab.history]}
 
 
 def _to_json(data: Data) -> dict:

@@ -251,8 +251,7 @@ class Service:
     def lab_history(self, discipline: str, number: int) -> list[dict]:
         """ADD-004, REQ-F-027: історія станів роботи в порядку додавання."""
         _, lab = self._locate(self._load(), discipline, number)
-        return [{"at": r.at.isoformat(), "kind": r.kind, "from": r.from_status, "to": r.to_status, "score": r.score}
-                for r in lab.history]
+        return [r.as_dict() for r in lab.history]
 
     # --- огляд ---
     def overview(self) -> dict:
