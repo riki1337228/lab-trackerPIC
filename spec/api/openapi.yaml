@@ -1,11 +1,12 @@
 openapi: 3.0.3
 info:
   title: Lab Tracker API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Локальний REST API системи Lab Tracker — облік лабораторних робіт студентом.
     Джерела: SRS `spec/srs.tex` (тег `spec-v1.0`) і адендум `spec/addenda/ADD-001-local-api.md`
-    (REQ-F-025, REQ-NF-009); уточнення — `spec/addenda/ADD-003-contract-clarifications.md` (v1.1.0).
+    (REQ-F-025, REQ-NF-009); уточнення — `spec/addenda/ADD-003-contract-clarifications.md` (v1.1.0);
+    історія станів — `spec/addenda/ADD-004-status-history.md` (v1.2.0).
     Кожна операція містить `x-req-ids` — ID вимог, які вона реалізує.
 
     Правила подання (ADD-001 §4): дати ISO 8601 `YYYY-MM-DD`; стани — коди глосарію;
@@ -22,7 +23,7 @@ tags:
   - name: Роботи
     description: Облік лабораторних робіт
   - name: Життєвий цикл
-    description: Зміна стану роботи та скасування переходу
+    description: Зміна стану роботи, скасування переходу та історія станів
   - name: Огляд
     description: Прострочені, повернуті й найближчі роботи, підсумки
 
@@ -452,6 +453,41 @@ paths:
                     details: { current_status: not_started }
         '500': { $ref: '#/components/responses/DataFileInvalid' }
 
+  /disciplines/{discipline}/labs/{number}/history:
+    parameters:
+      - $ref: '#/components/parameters/Discipline'
+      - $ref: '#/components/parameters/Number'
+    get:
+      tags: [Життєвий цикл]
+      operationId: getLabHistory
+      summary: Історія станів роботи (ADD-004)
+      description: |
+        Записи успішних переходів і скасувань у порядку додавання, від найстарішого до найновішого.
+        Відхилені переходи, створення та редагування роботи записів не додають. Скасування й далі лише на один крок.
+      x-req-ids: [REQ-F-026, REQ-F-027, REQ-F-025]
+      responses:
+        '200':
+          description: Історія роботи (порожній масив, якщо стан ще не змінювався)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/StatusChange' }
+              examples:
+                acF026:
+                  summary: AC-F-026 — три переходи і скасування захисту
+                  value:
+                    - { at: '2026-11-20', kind: transition, from: not_started, to: in_progress, score: null }
+                    - { at: '2026-11-20', kind: transition, from: in_progress, to: submitted, score: null }
+                    - { at: '2026-11-20', kind: transition, from: submitted, to: defended, score: 8 }
+                    - { at: '2026-11-20', kind: undo, from: defended, to: submitted, score: null }
+                empty:
+                  summary: Нова робота
+                  value: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/DataFileInvalid' }
+
   /overview:
     get:
       tags: [Огляд]
@@ -655,6 +691,16 @@ components:
         total: { type: integer, minimum: 0 }
         score_sum: { type: integer, minimum: 0 }
         max_score_sum: { type: integer, minimum: 0 }
+    StatusChange:
+      type: object
+      required: [at, kind, from, to, score]
+      description: Запис історії станів роботи (ADD-004, REQ-F-026)
+      properties:
+        at: { type: string, format: date, description: 'Дата системи, коли виконано крок' }
+        kind: { type: string, enum: [transition, undo], description: 'transition — перехід, undo — скасування' }
+        from: { $ref: '#/components/schemas/Status' }
+        to: { $ref: '#/components/schemas/Status' }
+        score: { type: integer, minimum: 0, nullable: true, description: Бали роботи після кроку }
     Error:
       type: object
       required: [code, message]
