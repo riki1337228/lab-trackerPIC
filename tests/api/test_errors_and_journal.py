@@ -11,7 +11,7 @@ OOP = "/disciplines/" + q("ООП")
 
 class CorruptedDataFile(ApiTestCase):
     def test_every_operation_reports_500_without_path(self):  # SC-22, AC-F-019, ADD-001 §4
-        for content in (b"{not json", b"", json.dumps({"format_version": 2, "last_reminder": None, "disciplines": []}).encode()):
+        for content in (b"{not json", b"", json.dumps({"format_version": 3, "last_reminder": None, "disciplines": []}).encode()):  # ADD-004: 2 підтримується
             with self.subTest(content=content[:20]):
                 self.data_file.write_bytes(content)
                 for method, path, body in (("GET", "/disciplines", None), ("POST", "/disciplines", {"name": "Фізика"}),

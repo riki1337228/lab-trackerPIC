@@ -8,7 +8,8 @@ from tests.support import IsolatedTestCase
 from labtracker.model import Data, Discipline, Lab
 from labtracker.storage import JsonStore
 
-LAB_KEYS = {"number", "title", "deadline", "link", "notes", "max_score", "score", "status", "previous_status"}
+LAB_KEYS = {"number", "title", "deadline", "link", "notes", "max_score", "score", "status", "previous_status",
+            "history"}  # ADD-004, REQ-NF-012: поле history у форматі версії 2
 
 
 def sample() -> Data:
@@ -37,7 +38,7 @@ class FirstRunAndRoundTrip(IsolatedTestCase):
     def test_file_format(self):  # SRS §6.2
         JsonStore(self.data_file).save(sample())
         raw = json.loads(self.data_file.read_text(encoding="utf-8"))
-        self.assertEqual(raw["format_version"], 1)
+        self.assertEqual(raw["format_version"], 2)  # ADD-004, REQ-NF-012
         self.assertIn("last_reminder", raw)
         self.assertIsNone(raw["last_reminder"])
         self.assertEqual(raw["disciplines"][0]["name"], "ООП")
@@ -78,7 +79,7 @@ class CorruptedFile(IsolatedTestCase):
         self._assert_invalid(b"")
 
     def test_unknown_format_version(self):
-        self._assert_invalid(self._variant(lambda d: d.update(format_version=2)))
+        self._assert_invalid(self._variant(lambda d: d.update(format_version=3)))  # ADD-004: версія 2 стала підтримуваною
 
     def test_unknown_status(self):  # стан «graded» з ЛР № 1
         self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(status="graded")))
