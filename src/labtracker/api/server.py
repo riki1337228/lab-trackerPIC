@@ -40,6 +40,7 @@ ROUTES = [  # (метод, шаблон шляху, назва обробник�
     ("DELETE", rf"/disciplines/{_D}/labs/{_N}", "delete_lab"),
     ("POST", rf"/disciplines/{_D}/labs/{_N}/transitions", "change_status"),
     ("POST", rf"/disciplines/{_D}/labs/{_N}/undo", "undo"),
+    ("GET", rf"/disciplines/{_D}/labs/{_N}/history", "lab_history"),  # ADD-004
     ("GET", r"/overview", "overview"),
 ]
 _COMPILED = [(m, re.compile(p + r"\Z"), h) for m, p, h in ROUTES]
@@ -144,6 +145,9 @@ class Api:
 
     def undo(self, d, n, **_):
         return 200, self.s.undo(d, _number(n)), {}
+
+    def lab_history(self, d, n, **_):
+        return 200, self.s.lab_history(d, _number(n)), {}
 
     def overview(self, **_):
         return 200, self.s.overview(), {}

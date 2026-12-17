@@ -244,6 +244,10 @@ class Service:
         journal.log_event(event, discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
         return self._view(d, lab, self.today())
 
+    def lab_history(self, discipline: str, number: int) -> list[dict]:
+        """ADD-004, REQ-F-027: історія станів роботи в порядку додавання."""
+        raise NotImplementedError("ADD-004: реалізація після TEST-GATE-3")
+
     # --- огляд ---
     def overview(self) -> dict:
         data, today = self._load(), self.today()

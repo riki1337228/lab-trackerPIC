@@ -8,6 +8,16 @@ NAME_MAX, TITLE_MAX = 100, 200
 
 
 @dataclass
+class StatusChange:
+    """Запис історії станів роботи (ADD-004, REQ-F-026): успішний перехід або скасування."""
+    at: date
+    kind: str  # "transition" | "undo"
+    from_status: str
+    to_status: str
+    score: int | None = None
+
+
+@dataclass
 class Lab:
     number: int
     title: str
@@ -18,6 +28,7 @@ class Lab:
     score: int | None = None
     status: str = "not_started"
     previous_status: str | None = None
+    history: list[StatusChange] = field(default_factory=list)  # ADD-004
 
 
 @dataclass
