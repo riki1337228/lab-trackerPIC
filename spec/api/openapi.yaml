@@ -1,16 +1,17 @@
 openapi: 3.0.3
 info:
   title: Lab Tracker API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Локальний REST API системи Lab Tracker — облік лабораторних робіт студентом.
     Джерела: SRS `spec/srs.tex` (тег `spec-v1.0`) і адендум `spec/addenda/ADD-001-local-api.md`
-    (REQ-F-025, REQ-NF-009). Кожна операція містить `x-req-ids` — ID вимог, які вона реалізує.
+    (REQ-F-025, REQ-NF-009); уточнення — `spec/addenda/ADD-003-contract-clarifications.md` (v1.1.0).
+    Кожна операція містить `x-req-ids` — ID вимог, які вона реалізує.
 
     Правила подання (ADD-001 §4): дати ISO 8601 `YYYY-MM-DD`; стани — коди глосарію;
     відсутнє значення — `null`; повідомлення про помилки — українською; шляхи до файлів не розкриваються.
     Коди стану: 400 — запит некоректний сам по собі; 404 — не знайдено;
-    409 — коректний запит конфліктує з поточними даними; 500 — пошкоджений файл даних.
+    409 — коректний запит конфліктує з поточними даними; 500 — пошкоджений файл даних або непередбачена внутрішня помилка.
 security: []  # автентифікації немає навмисно: лише 127.0.0.1, один користувач (REQ-NF-009, C4)
 servers:
   - url: http://127.0.0.1:8765
@@ -141,6 +142,7 @@ paths:
           schema: { type: boolean, default: false }
       responses:
         '204': { description: 'Дисципліну видалено (разом із роботами, якщо confirm=true)' }
+        '400': { $ref: '#/components/responses/BadRequest' }  # ADD-003: некоректне значення confirm
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: Дисципліна містить роботи, а підтвердження не надано — дані не змінено
@@ -221,6 +223,7 @@ paths:
                   value:
                     - { discipline: ООП, number: 2, title: Наслідування, deadline: '2026-11-19', link: null, notes: null, max_score: 10, score: null, status: in_progress, previous_status: not_started, overdue: true }
                     - { discipline: ООП, number: 3, title: Поліморфізм, deadline: '2026-11-10', link: null, notes: null, max_score: 10, score: 8, status: defended, previous_status: submitted, overdue: false }
+        '400': { $ref: '#/components/responses/BadRequest' }  # ADD-003: порожній параметр discipline
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/DataFileInvalid' }
 
@@ -537,7 +540,7 @@ components:
                 message: Роботу №7 у дисципліні «ООП» не знайдено.
                 details: { discipline: ООП, number: 7 }
     DataFileInvalid:
-      description: Файл даних пошкоджено (REQ-F-019); файл не змінено; шлях не розкривається (ADD-001 §4)
+      description: Файл даних пошкоджено (REQ-F-019, код data_file_invalid; файл не змінено) або непередбачена внутрішня помилка (код internal_error, ADD-003). Шляхи й подробиці не розкриваються (ADD-001 §4)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -546,6 +549,11 @@ components:
               value:
                 code: data_file_invalid
                 message: Файл даних пошкоджено або він має невідомий формат. Дані не змінено.
+            internal:
+              summary: Непередбачена помилка (ADD-003)
+              value:
+                code: internal_error
+                message: Внутрішня помилка сервера. Подробиці — у журналі.
 
   schemas:
     Status:
@@ -656,7 +664,7 @@ components:
           type: string
           enum: [invalid_value, missing_field, not_found, already_exists, confirmation_required,
                  transition_not_allowed, max_score_required, score_out_of_range,
-                 max_score_below_score, undo_unavailable, data_file_invalid]
+                 max_score_below_score, undo_unavailable, data_file_invalid, internal_error]
         message: { type: string, description: Повідомлення українською з причиною та підказкою (REQ-NF-006) }
         details: { type: object, additionalProperties: true, description: 'Машинно-читані подробиці (поле, очікуваний формат, поточний стан тощо)' }
 
