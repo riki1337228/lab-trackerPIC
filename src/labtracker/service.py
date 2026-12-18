@@ -4,8 +4,9 @@
 Порушення правил — DomainError з кодом єдиної моделі помилок. Кожна зміна даних записується в журнал (ADD-002);
 у журнал потрапляють лише ідентифікатори, без тексту нотаток і посилань.
 """
+
+from collections.abc import Callable
 from datetime import date, timedelta
-from typing import Callable
 
 from . import config, journal, lifecycle
 from .errors import DomainError
@@ -26,14 +27,21 @@ def _check_int(value, name: str, minimum: int, nullable: bool = False):
     if value is None and nullable:
         return None
     if not _is_int(value, minimum):
-        raise DomainError("invalid_value", f"Поле {name} має бути цілим числом ≥ {minimum}, отримано «{value}».",
-                          {"field": name, "expected": f"integer >= {minimum}"})
+        raise DomainError(
+            "invalid_value",
+            f"Поле {name} має бути цілим числом ≥ {minimum}, отримано «{value}».",
+            {"field": name, "expected": f"integer >= {minimum}"},
+        )
     return value
 
 
 def _check_text(value, name: str):
     if value is not None and not isinstance(value, str):
-        raise DomainError("invalid_value", f"Поле {name} має бути рядком або null.", {"field": name, "expected": "string"})
+        raise DomainError(
+            "invalid_value",
+            f"Поле {name} має бути рядком або null.",
+            {"field": name, "expected": "string"},
+        )
     return value
 
 
@@ -43,18 +51,26 @@ def _check_date(value):
     try:
         return config.parse_date(value)
     except ValueError:
-        raise DomainError("invalid_value", f"Поле deadline має бути датою у форматі РРРР-ММ-ДД, отримано «{value}».",
-                          {"field": "deadline", "expected": "YYYY-MM-DD"}) from None
+        raise DomainError(
+            "invalid_value",
+            f"Поле deadline має бути датою у форматі РРРР-ММ-ДД, отримано «{value}».",
+            {"field": "deadline", "expected": "YYYY-MM-DD"},
+        ) from None
 
 
 def _lab_payload(payload, required: bool) -> dict:
     """Перевірка тіла запиту для роботи (схеми LabCreate / LabUpdate)."""
     if not isinstance(payload, dict):
-        raise DomainError("invalid_value", "Тіло запиту має бути JSON-об'єктом.", {"expected": "object"})
+        raise DomainError(
+            "invalid_value", "Тіло запиту має бути JSON-об'єктом.", {"expected": "object"}
+        )
     unknown = [k for k in payload if k not in LAB_FIELDS]
     if unknown:
-        raise DomainError("invalid_value", f"Поле «{unknown[0]}» не підтримується (стан змінюється лише через transitions).",
-                          {"field": unknown[0]})
+        raise DomainError(
+            "invalid_value",
+            f"Поле «{unknown[0]}» не підтримується (стан змінюється лише через transitions).",
+            {"field": unknown[0]},
+        )
     if required:
         for key in ("number", "title"):
             if key not in payload:
@@ -112,8 +128,11 @@ class Service:
         for lab in d.labs:
             if lab.number == number:
                 return lab
-        raise DomainError("not_found", f"Роботу №{number} у дисципліні «{d.name}» не знайдено.",
-                          {"discipline": d.name, "number": number})
+        raise DomainError(
+            "not_found",
+            f"Роботу №{number} у дисципліні «{d.name}» не знайдено.",
+            {"discipline": d.name, "number": number},
+        )
 
     def _locate(self, data: Data, discipline: str, number: int) -> tuple[Discipline, Lab]:
         d = self._discipline(data, discipline)
@@ -124,20 +143,36 @@ class Service:
         """REQ-F-001/F-002: назви дисциплін унікальні без урахування регістру (власна назва — не конфлікт)."""
         for other in data.disciplines:
             if other is not owner and same_name(other.name, name):
-                raise DomainError("already_exists", f"Дисципліна «{other.name}» вже існує.", {"field": "name", "value": name})
+                raise DomainError(
+                    "already_exists",
+                    f"Дисципліна «{other.name}» вже існує.",
+                    {"field": "name", "value": name},
+                )
 
     @staticmethod
     def _ensure_number_free(d: Discipline, number: int, owner: Lab | None = None) -> None:
         """REQ-F-004/F-005: номер роботи унікальний у межах дисципліни."""
         if any(lab is not owner and lab.number == number for lab in d.labs):
-            raise DomainError("already_exists", f"Робота №{number} у дисципліні «{d.name}» вже існує.",
-                              {"field": "number", "value": number})
+            raise DomainError(
+                "already_exists",
+                f"Робота №{number} у дисципліні «{d.name}» вже існує.",
+                {"field": "number", "value": number},
+            )
 
     def _view(self, d: Discipline, lab: Lab, today: date) -> dict:
-        return {"discipline": d.name, "number": lab.number, "title": lab.title,
-                "deadline": lab.deadline.isoformat() if lab.deadline else None, "link": lab.link, "notes": lab.notes,
-                "max_score": lab.max_score, "score": lab.score, "status": lab.status,
-                "previous_status": lab.previous_status, "overdue": lifecycle.is_overdue(lab.status, lab.deadline, today)}
+        return {
+            "discipline": d.name,
+            "number": lab.number,
+            "title": lab.title,
+            "deadline": lab.deadline.isoformat() if lab.deadline else None,
+            "link": lab.link,
+            "notes": lab.notes,
+            "max_score": lab.max_score,
+            "score": lab.score,
+            "status": lab.status,
+            "previous_status": lab.previous_status,
+            "overdue": lifecycle.is_overdue(lab.status, lab.deadline, today),
+        }
 
     @staticmethod
     def _sorted(data: Data) -> list[Discipline]:
@@ -170,9 +205,12 @@ class Service:
         data = self._load()
         d = self._discipline(data, name)
         if d.labs and not confirm:
-            raise DomainError("confirmation_required",
-                              f"Дисципліна «{d.name}» містить робіт: {len(d.labs)}. Щоб видалити її разом із роботами, повторіть запит з confirm=true.",
-                              {"lab_count": len(d.labs)})
+            raise DomainError(
+                "confirmation_required",
+                f"Дисципліна «{d.name}» містить робіт: {len(d.labs)}. "
+                "Щоб видалити її разом із роботами, повторіть запит з confirm=true.",
+                {"lab_count": len(d.labs)},
+            )
         data.disciplines.remove(d)
         self._save(data)
         journal.log_event("discipline.deleted", discipline=d.name, lab_count=len(d.labs))
@@ -180,8 +218,14 @@ class Service:
     # --- роботи ---
     def list_labs(self, discipline: str | None = None) -> list[dict]:
         data, today = self._load(), self.today()
-        disciplines = [self._discipline(data, discipline)] if discipline is not None else self._sorted(data)
-        return [self._view(d, lab, today) for d in disciplines for lab in sorted(d.labs, key=lambda x: x.number)]
+        disciplines = (
+            [self._discipline(data, discipline)] if discipline is not None else self._sorted(data)
+        )
+        return [
+            self._view(d, lab, today)
+            for d in disciplines
+            for lab in sorted(d.labs, key=lambda x: x.number)
+        ]
 
     def create_lab(self, discipline: str, payload: dict) -> dict:
         fields = _lab_payload(payload, required=True)
@@ -208,12 +252,17 @@ class Service:
             new_max = fields["max_score"]
             if new_max is None or new_max < lab.score:
                 shown = "порожній" if new_max is None else str(new_max)
-                raise DomainError("max_score_below_score", f"Максимальний бал {shown} менший за отримані бали {lab.score}.",
-                                  {"field": "max_score", "score": lab.score})
+                raise DomainError(
+                    "max_score_below_score",
+                    f"Максимальний бал {shown} менший за отримані бали {lab.score}.",
+                    {"field": "max_score", "score": lab.score},
+                )
         for key, value in fields.items():
             setattr(lab, key, value)
         self._save(data)
-        journal.log_event("lab.updated", discipline=d.name, number=lab.number, fields=sorted(fields))
+        journal.log_event(
+            "lab.updated", discipline=d.name, number=lab.number, fields=sorted(fields)
+        )
         return self._view(d, lab, self.today())
 
     def delete_lab(self, discipline: str, number: int) -> None:
@@ -226,26 +275,42 @@ class Service:
     # --- життєвий цикл ---
     def change_status(self, discipline: str, number: int, status, score=None) -> dict:
         if status is None:
-            raise DomainError("missing_field", "Вкажіть новий стан (поле status).", {"field": "status"})
-        return self._apply(discipline, number, "transition",
-                           lambda lab: lifecycle.apply_transition(lab.status, lab.max_score, status, score))
+            raise DomainError(
+                "missing_field", "Вкажіть новий стан (поле status).", {"field": "status"}
+            )
+        return self._apply(
+            discipline,
+            number,
+            "transition",
+            lambda lab: lifecycle.apply_transition(lab.status, lab.max_score, status, score),
+        )
 
     def undo(self, discipline: str, number: int) -> dict:
-        return self._apply(discipline, number, "undo",
-                           lambda lab: lifecycle.apply_undo(lab.status, lab.previous_status, lab.score))
+        return self._apply(
+            discipline,
+            number,
+            "undo",
+            lambda lab: lifecycle.apply_undo(lab.status, lab.previous_status, lab.score),
+        )
 
     _EVENTS = {"transition": "lab.status_changed", "undo": "lab.undone"}
 
     def _apply(self, discipline: str, number: int, kind: str, step) -> dict:
         """Спільний хід зміни стану: правило з lifecycle -> (status, previous_status, score), запис історії
-        (ADD-004, REQ-F-026), збереження, журнал. Відхилений крок (DomainError) нічого не змінює."""
+        (ADD-004, REQ-F-026), збереження, журнал. Відхилений крок (DomainError) нічого не змінює.
+        """
         data, today = self._load(), self.today()
         d, lab = self._locate(data, discipline, number)
         old = lab.status
         lab.status, lab.previous_status, lab.score = step(lab)
         lab.history.append(StatusChange(today, kind, old, lab.status, lab.score))
         self._save(data)
-        journal.log_event(self._EVENTS[kind], discipline=d.name, number=lab.number, **{"from": old, "to": lab.status})
+        journal.log_event(
+            self._EVENTS[kind],
+            discipline=d.name,
+            number=lab.number,
+            **{"from": old, "to": lab.status},
+        )
         return self._view(d, lab, today)
 
     def lab_history(self, discipline: str, number: int) -> list[dict]:
@@ -258,19 +323,33 @@ class Service:
         data, today = self._load(), self.today()
         end = today + timedelta(days=UPCOMING_DAYS)
         pairs = [(d, lab) for d in data.disciplines for lab in d.labs]
-        pick = lambda cond: [self._view(d, lab, today) for d, lab in sorted(filter(cond, pairs), key=_lab_order)]
+
+        def pick(cond):
+            return [
+                self._view(d, lab, today) for d, lab in sorted(filter(cond, pairs), key=_lab_order)
+            ]
+
         return {
             "today": today.isoformat(),
             "overdue": pick(lambda p: lifecycle.is_overdue(p[1].status, p[1].deadline, today)),
             "returned": pick(lambda p: p[1].status == "returned"),
-            "upcoming": pick(lambda p: p[1].status in UPCOMING_STATES and p[1].deadline is not None and today <= p[1].deadline <= end),
+            "upcoming": pick(
+                lambda p: p[1].status in UPCOMING_STATES
+                and p[1].deadline is not None
+                and today <= p[1].deadline <= end
+            ),
         }
 
     @staticmethod
     def _summary(d: Discipline) -> dict:
         defended = [lab for lab in d.labs if lab.status == "defended"]
-        return {"discipline": d.name, "defended": len(defended), "total": len(d.labs),
-                "score_sum": sum(lab.score for lab in defended), "max_score_sum": sum(lab.max_score for lab in defended)}
+        return {
+            "discipline": d.name,
+            "defended": len(defended),
+            "total": len(d.labs),
+            "score_sum": sum(lab.score for lab in defended),
+            "max_score_sum": sum(lab.max_score for lab in defended),
+        }
 
     def summary(self, discipline: str | None = None):
         data = self._load()

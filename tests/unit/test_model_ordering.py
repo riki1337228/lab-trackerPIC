@@ -1,7 +1,8 @@
 """Правила атрибутів (SRS §3, REQ-F-001, F-004, F-022) і порядок за абеткою (REQ-F-023)."""
-from tests.support import IsolatedTestCase
+
 from labtracker import model
 from labtracker.ordering import ukr_key
+from tests.support import IsolatedTestCase
 
 
 class Names(IsolatedTestCase):
@@ -32,10 +33,16 @@ class Names(IsolatedTestCase):
 class UkrainianOrder(IsolatedTestCase):
     def test_spec_example(self):  # AC-F-023
         names = ["Історія", "алгоритми", "Ґрунтознавство", "Єдині системи"]
-        self.assertEqual(sorted(names, key=ukr_key), ["алгоритми", "Ґрунтознавство", "Єдині системи", "Історія"])
+        self.assertEqual(
+            sorted(names, key=ukr_key), ["алгоритми", "Ґрунтознавство", "Єдині системи", "Історія"]
+        )
 
     def test_case_is_ignored(self):
         self.assertEqual(sorted(["бета", "Альфа"], key=ukr_key), ["Альфа", "бета"])
 
-    def test_non_alphabet_after_letters_by_code(self):  # SRS: символи поза абеткою — після літер, за кодом Unicode
-        self.assertEqual(sorted(["OOP", "Алгоритми", "123"], key=ukr_key), ["Алгоритми", "123", "OOP"])
+    def test_non_alphabet_after_letters_by_code(
+        self,
+    ):  # SRS: символи поза абеткою — після літер, за кодом Unicode
+        self.assertEqual(
+            sorted(["OOP", "Алгоритми", "123"], key=ukr_key), ["Алгоритми", "123", "OOP"]
+        )

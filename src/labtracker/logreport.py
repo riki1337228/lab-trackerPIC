@@ -1,4 +1,5 @@
 """Звіт по журналу дій (ADD-002, REQ-NF-011). Запуск: python -m labtracker.logreport [файл]."""
+
 import json
 import sys
 from collections import Counter
@@ -31,8 +32,15 @@ def summarize(path: Path) -> dict:
             rejected[row.get("code")] += 1
         if row.get("level") == "ERROR":
             errors.append(row)
-    return {"events": dict(events), "levels": dict(levels), "http_status": dict(http),
-            "rejected_codes": dict(rejected), "errors": errors, "corrupted": corrupted, "total": total}
+    return {
+        "events": dict(events),
+        "levels": dict(levels),
+        "http_status": dict(http),
+        "rejected_codes": dict(rejected),
+        "errors": errors,
+        "corrupted": corrupted,
+        "total": total,
+    }
 
 
 def _section(title: str, counter: dict) -> list[str]:
@@ -51,7 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     s = summarize(path)
     out = [f"Журнал: {path}", f"Записів: {s['total']}", f"Пошкоджених рядків: {s['corrupted']}"]
     out += _section("Події:", s["events"]) + _section("Рівні:", s["levels"])
-    out += _section("Відповіді API за кодами стану:", s["http_status"]) + _section("Відхилені дії за кодами:", s["rejected_codes"])
+    out += _section("Відповіді API за кодами стану:", s["http_status"]) + _section(
+        "Відхилені дії за кодами:", s["rejected_codes"]
+    )
     if s["errors"]:
         out.append(f"Події рівня ERROR: {len(s['errors'])}")
         out += [f"  {e.get('ts', '?')} {e['event']}" for e in s["errors"]]

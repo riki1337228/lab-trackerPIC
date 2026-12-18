@@ -1,4 +1,5 @@
 """Запуск API: python -m labtracker.api (адреса 127.0.0.1, порт LABTRACKER_PORT або 8765)."""
+
 import sys
 
 from .. import config, journal

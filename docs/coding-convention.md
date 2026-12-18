@@ -45,6 +45,7 @@ def change_status(self, discipline: str, number: int, status, score=None) -> dic
 | Правило | Де | Чому |
 |---|---|---|
 | N802 (ім'я функції не в нижньому регістрі) | `api/server.py`: `do_GET`, `do_POST`, `do_PATCH`, `do_DELETE` | Імена задає стандартний `http.server.BaseHTTPRequestHandler` |
+| N802 | `tests/support.py`: `assertDomainError` | Допоміжна перевірка повторює стиль методів `unittest.TestCase.assert*` |
 | D (docstring-и) | `tests/` | Назва тестового методу й коментар з AC/SC-ID описують перевірку; docstring-и в тестах були б повтором |
 
 ## 5. Перевірка

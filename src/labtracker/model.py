@@ -1,4 +1,5 @@
 """Сутності предметної області (SRS §3)."""
+
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -11,6 +12,7 @@ CHANGE_KINDS = ("transition", "undo")  # ADD-004: види записів іст
 @dataclass
 class StatusChange:
     """Запис історії станів роботи (ADD-004, REQ-F-026): успішний перехід або скасування."""
+
     at: date
     kind: str  # "transition" | "undo"
     from_status: str
@@ -19,8 +21,13 @@ class StatusChange:
 
     def as_dict(self) -> dict:
         """Подання запису і у файлі даних, і в API (однакові поля: ADD-004, REQ-F-026)."""
-        return {"at": self.at.isoformat(), "kind": self.kind, "from": self.from_status, "to": self.to_status,
-                "score": self.score}
+        return {
+            "at": self.at.isoformat(),
+            "kind": self.kind,
+            "from": self.from_status,
+            "to": self.to_status,
+            "score": self.score,
+        }
 
 
 @dataclass
@@ -52,13 +59,18 @@ class Data:
 
 def _clean_text(value, field_name: str, limit: int, what: str) -> str:
     if not isinstance(value, str):
-        raise DomainError("invalid_value", f"{what} має бути рядком.", {"field": field_name, "expected": "string"})
+        raise DomainError(
+            "invalid_value", f"{what} має бути рядком.", {"field": field_name, "expected": "string"}
+        )
     text = value.strip()
     if not text:
         raise DomainError("missing_field", f"{what} не може бути порожньою.", {"field": field_name})
     if len(text) > limit:
-        raise DomainError("invalid_value", f"{what} довша за {limit} символів ({len(text)}).",
-                          {"field": field_name, "expected": f"1..{limit} символів"})
+        raise DomainError(
+            "invalid_value",
+            f"{what} довша за {limit} символів ({len(text)}).",
+            {"field": field_name, "expected": f"1..{limit} символів"},
+        )
     return text
 
 

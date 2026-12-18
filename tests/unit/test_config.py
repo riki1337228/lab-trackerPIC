@@ -1,10 +1,11 @@
 """REQ-NF-008 (тестованість), REQ-NF-009 (порт API), REQ-NF-010 (розташування журналу)."""
+
 import os
 from datetime import date
 from pathlib import Path
 
-from tests.support import IsolatedTestCase
 from labtracker import config
+from tests.support import IsolatedTestCase
 
 
 class ConfigFromEnvironment(IsolatedTestCase):

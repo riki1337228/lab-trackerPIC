@@ -13,6 +13,7 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "src/labtracker/api/server.py" = ["N802"]  # do_GET і т. ін. - імена з http.server
 "tests/**" = ["D"]                         # тести описуються назвою й AC/SC-ID
+"tests/support.py" = ["D", "N802"]         # assertDomainError - у стилі unittest.assert*
 
 [tool.ruff.lint.isort]
 known-first-party = ["labtracker", "tests"]

@@ -1,4 +1,5 @@
 """Налаштування зі змінних середовища (REQ-NF-008, REQ-NF-009, REQ-NF-010)."""
+
 import os
 import re
 from datetime import date
