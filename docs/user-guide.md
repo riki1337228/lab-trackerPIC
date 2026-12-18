@@ -238,7 +238,7 @@ discipline       number title        deadline   status
 Підсумок показує кількість захищених робіт від загальної кількості, а також суму отриманих балів і суму максимальних балів **захищених** робіт.
 
 ```powershell
-Send-Api GET /summary
+Send-Api GET /summary | Format-Table
 Send-Api GET "$OOP/summary"
 ```
 
@@ -247,7 +247,15 @@ discipline       defended total score_sum max_score_sum
 ----------       -------- ----- --------- -------------
 Бази даних і SQL        0     1         0             0
 ООП                     1     2         9            10
+
+discipline    : ООП
+defended      : 1
+total         : 2
+score_sum     : 9
+max_score_sum : 10
 ```
+
+Без `| Format-Table` PowerShell показує об'єкти з п'ятьма й більше полями списком, як у другій відповіді.
 
 ## 8. Історія станів (ADD-004)
 

@@ -49,13 +49,17 @@ $env:PYTHONPATH = "src"
 Lab Tracker API: http://127.0.0.1:8765  (журнал: C:\Users\<ім'я>\.labtracker\labtracker.log)
 ```
 
-Сервер приймає з'єднання лише з цього комп'ютера (127.0.0.1). Зупинка - `Ctrl+C`. Перевірити, що він працює, можна в іншому вікні:
+Сервер приймає з'єднання лише з цього комп'ютера (127.0.0.1). Зупинка - `Ctrl+C`.
+
+Перевірити, що сервер працює, можна в іншому вікні:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8765/overview
 ```
 
 Або відкрити `http://127.0.0.1:8765/overview` у браузері. Основні сценарії роботи описано в [docs/user-guide.md](docs/user-guide.md).
+
+**Не запускайте другий сервер на тому самому порту.** На Windows другий екземпляр стартує без помилки і друкує адресу, але запити й далі обслуговує перший. Щоб запустити ще один сервер, задайте інший порт через `LABTRACKER_PORT`.
 
 ## Налаштування
 
@@ -85,7 +89,9 @@ $env:LABTRACKER_LOG  = "$env:TEMP\lt-demo\labtracker.log"
 |---|---|---|
 | Модульні й API-тести (130) | `.\.venv\Scripts\python.exe -m unittest discover -s tests -t .` | `Ran 130 tests ... OK` |
 | Стиль коду (`docs/coding-convention.md`) | `.\.venv\Scripts\ruff.exe check src tests` і `.\.venv\Scripts\ruff.exe format --check src tests` | `All checks passed!`, `33 files already formatted` |
-| Термінологія проти глосарію | `.\.venv\Scripts\python.exe tests/contract/glossary_check.py` | `Синоніми замість термінів глосарію: немає` |
+| Термінологія проти глосарію | `.\.venv\Scripts\python.exe tests/contract/glossary_check.py` | рядок `Синоніми замість термінів глосарію:`, під ним `немає` |
+| Документація API проти коду | `.\.venv\Scripts\python.exe tests/contract/docs_check.py` | `Розбіжності документації з кодом: немає` |
+| Посібник користувача на справжньому сервері (Windows) | `.\.venv\Scripts\python.exe tests/contract/user_guide_check.py` | `Очікуваних рядків виводу: 64, знайдено: 64` |
 | Справжній сервер проти контракту (Node.js) | `.\.venv\Scripts\python.exe tests/contract/live_contract_check.py` | `31/31 PASS; порушень контракту у відповідях сервера: немає` |
 
 Якщо в консолі Windows замість українських літер видно «кракозябри», перед запуском виконайте `$env:PYTHONIOENCODING = "utf-8"`.
