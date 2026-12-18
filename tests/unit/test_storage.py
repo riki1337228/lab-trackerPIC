@@ -1,22 +1,49 @@
 """Файл даних: SRS §6.2, REQ-F-017, F-018, F-019, REQ-NF-002; BDD SC-22."""
+
 import json
-import os
 from datetime import date
 from unittest import mock
 
-from tests.support import IsolatedTestCase
 from labtracker.model import Data, Discipline, Lab
 from labtracker.storage import JsonStore
+from tests.support import IsolatedTestCase
 
-LAB_KEYS = {"number", "title", "deadline", "link", "notes", "max_score", "score", "status", "previous_status",
-            "history"}  # ADD-004, REQ-NF-012: поле history у форматі версії 2
+LAB_KEYS = {
+    "number",
+    "title",
+    "deadline",
+    "link",
+    "notes",
+    "max_score",
+    "score",
+    "status",
+    "previous_status",
+    "history",
+}  # ADD-004, REQ-NF-012: поле history у форматі версії 2
 
 
 def sample() -> Data:
-    return Data(disciplines=[Discipline("ООП", [
-        Lab(1, "Класи та об'єкти", date(2026, 11, 25), "https://moodle/1", "нотатка", 10, 8, "defended", "submitted"),
-        Lab(2, "Наслідування", None, None, None, None, None, "not_started", None),
-    ])])
+    return Data(
+        disciplines=[
+            Discipline(
+                "ООП",
+                [
+                    Lab(
+                        1,
+                        "Класи та об'єкти",
+                        date(2026, 11, 25),
+                        "https://moodle/1",
+                        "нотатка",
+                        10,
+                        8,
+                        "defended",
+                        "submitted",
+                    ),
+                    Lab(2, "Наслідування", None, None, None, None, None, "not_started", None),
+                ],
+            )
+        ]
+    )
 
 
 class FirstRunAndRoundTrip(IsolatedTestCase):
@@ -53,9 +80,28 @@ class CorruptedFile(IsolatedTestCase):
     """SC-22, AC-F-019: код data_file_invalid, файл побайтово не змінюється."""
 
     def _valid(self):
-        return {"format_version": 1, "last_reminder": None, "disciplines": [
-            {"name": "ООП", "labs": [{"number": 1, "title": "Т", "deadline": None, "link": None, "notes": None,
-                                      "max_score": 10, "score": None, "status": "in_progress", "previous_status": None}]}]}
+        return {
+            "format_version": 1,
+            "last_reminder": None,
+            "disciplines": [
+                {
+                    "name": "ООП",
+                    "labs": [
+                        {
+                            "number": 1,
+                            "title": "Т",
+                            "deadline": None,
+                            "link": None,
+                            "notes": None,
+                            "max_score": 10,
+                            "score": None,
+                            "status": "in_progress",
+                            "previous_status": None,
+                        }
+                    ],
+                }
+            ],
+        }
 
     def _assert_invalid(self, content: bytes):
         self.data_file.write_bytes(content)
@@ -65,12 +111,15 @@ class CorruptedFile(IsolatedTestCase):
         self.assertEqual(err.internal.get("path"), str(self.data_file))
 
     def _variant(self, change):
-        d = self._valid(); change(d)
+        d = self._valid()
+        change(d)
         return json.dumps(d, ensure_ascii=False).encode("utf-8")
 
     def test_valid_sample_loads(self):  # контроль: базовий приклад коректний
         self.data_file.write_bytes(self._variant(lambda d: None))
-        self.assertEqual(JsonStore(self.data_file).load().disciplines[0].labs[0].status, "in_progress")
+        self.assertEqual(
+            JsonStore(self.data_file).load().disciplines[0].labs[0].status, "in_progress"
+        )
 
     def test_not_json(self):
         self._assert_invalid(b"{not json")
@@ -79,29 +128,49 @@ class CorruptedFile(IsolatedTestCase):
         self._assert_invalid(b"")
 
     def test_unknown_format_version(self):
-        self._assert_invalid(self._variant(lambda d: d.update(format_version=3)))  # ADD-004: версія 2 стала підтримуваною
+        self._assert_invalid(
+            self._variant(lambda d: d.update(format_version=3))
+        )  # ADD-004: версія 2 стала підтримуваною
 
     def test_unknown_status(self):  # стан «graded» з ЛР № 1
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(status="graded")))
+        self._assert_invalid(
+            self._variant(lambda d: d["disciplines"][0]["labs"][0].update(status="graded"))
+        )
 
     def test_missing_field(self):
         self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].pop("title")))
 
     def test_wrong_type(self):
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(number="1")))
+        self._assert_invalid(
+            self._variant(lambda d: d["disciplines"][0]["labs"][0].update(number="1"))
+        )
 
     def test_bad_date(self):
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(deadline="2026-13-01")))
+        self._assert_invalid(
+            self._variant(lambda d: d["disciplines"][0]["labs"][0].update(deadline="2026-13-01"))
+        )
 
     def test_duplicate_discipline_ignoring_case(self):
-        self._assert_invalid(self._variant(lambda d: d["disciplines"].append({"name": "ооп", "labs": []})))
+        self._assert_invalid(
+            self._variant(lambda d: d["disciplines"].append({"name": "ооп", "labs": []}))
+        )
 
     def test_duplicate_lab_number(self):
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"].append(dict(d["disciplines"][0]["labs"][0]))))
+        self._assert_invalid(
+            self._variant(
+                lambda d: d["disciplines"][0]["labs"].append(dict(d["disciplines"][0]["labs"][0]))
+            )
+        )
 
     def test_score_outside_defended_or_range(self):
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(score=5)))
-        self._assert_invalid(self._variant(lambda d: d["disciplines"][0]["labs"][0].update(status="defended", score=11)))
+        self._assert_invalid(
+            self._variant(lambda d: d["disciplines"][0]["labs"][0].update(score=5))
+        )
+        self._assert_invalid(
+            self._variant(
+                lambda d: d["disciplines"][0]["labs"][0].update(status="defended", score=11)
+            )
+        )
 
     def test_root_not_object(self):
         self._assert_invalid(b"[]")

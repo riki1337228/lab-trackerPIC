@@ -1,9 +1,12 @@
-"""Інфраструктура API-тестів (тікет #31): реальний HTTP-сервер на 127.0.0.1 і перевірка кожної відповіді за контрактом.
+"""Інфраструктура API-тестів (тікет #31).
+
+Реальний HTTP-сервер на 127.0.0.1 і перевірка кожної відповіді за контрактом.
 
 Кожна відповідь у кожному тесті перевіряється за spec/api/openapi.yaml (затверджено на API-GATE):
 статус оголошено для операції, тип вмісту JSON, тіло відповідає схемі (OAS 3.0 з nullable).
 Тест очікує конкретний статус — тому спершу перевіряється статус, потім контракт.
 """
+
 import json
 import re
 import threading
@@ -18,7 +21,10 @@ from referencing import Registry, Resource
 
 from tests.support import ROOT, IsolatedTestCase
 
-q = lambda s: urllib.parse.quote(s, safe="")
+
+def q(s: str) -> str:
+    """URL-кодування сегмента шляху (кирилиця в назвах дисциплін)."""
+    return urllib.parse.quote(s, safe="")
 
 
 @lru_cache(maxsize=1)
@@ -93,7 +99,10 @@ def _rebase(schema):
 
 
 class ApiTestCase(IsolatedTestCase):
-    """Сервер стартує на вільному порту 127.0.0.1 для кожного тесту, з ізольованими файлами даних і журналу."""
+    """Сервер на вільному порту 127.0.0.1 для кожного тесту.
+
+    Файли даних і журналу ізольовані (тимчасовий каталог).
+    """
 
     def setUp(self):
         super().setUp()
@@ -101,10 +110,13 @@ class ApiTestCase(IsolatedTestCase):
         from labtracker.api.server import make_server
         from labtracker.service import Service
         from labtracker.storage import JsonStore
+
         journal.configure(self.log_file)
         self.server = make_server(Service(JsonStore(self.data_file)), 0)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+        )
         self.thread.start()
 
     def tearDown(self):
@@ -113,9 +125,16 @@ class ApiTestCase(IsolatedTestCase):
         super().tearDown()
 
     # --- запити ---
-    def call(self, method: str, path: str, body=None, raw: bytes | None = None, expect: int | None = None):
-        """Повертає (status, headers, json|None). Якщо задано expect — перевіряє статус і контракт."""
-        data = raw if raw is not None else (None if body is None else json.dumps(body).encode("utf-8"))
+    def call(
+        self, method: str, path: str, body=None, raw: bytes | None = None, expect: int | None = None
+    ):
+        """Повертає (status, headers, json|None).
+
+        Якщо задано expect - перевіряє статус і відповідність контракту.
+        """
+        data = (
+            raw if raw is not None else (None if body is None else json.dumps(body).encode("utf-8"))
+        )
         req = urllib.request.Request(self.base + path, data=data, method=method)
         if data is not None:
             req.add_header("Content-Type", "application/json")
@@ -137,17 +156,37 @@ class ApiTestCase(IsolatedTestCase):
     def error(self, method, path, body=None, *, status: int, code: str, raw: bytes | None = None):
         _, _, err = self.call(method, path, body, raw=raw, expect=status)
         self.assertEqual(err["code"], code, err)
-        self.assertRegex(err["message"], "[А-Яа-яІіЇїЄєҐґ]", "повідомлення українською (REQ-NF-005)")
+        self.assertRegex(
+            err["message"], "[А-Яа-яІіЇїЄєҐґ]", "повідомлення українською (REQ-NF-005)"
+        )
         return err
 
     # --- підготовка даних прямо у файлі (кроки Given, як у BDD-сценаріях) ---
     def seed(self, disciplines: dict):
-        """disciplines: {'ООП': [ {number, title, status, deadline, max_score, score, previous_status, ...}, ... ]}"""
+        """Записати файл даних версії 1.
+
+        disciplines: {'ООП': [{number, title, status, deadline, max_score, score, ...}, ...]}
+        """
+
         def lab(x):
-            base = {"title": f"Робота {x['number']}", "deadline": None, "link": None, "notes": None,
-                    "max_score": None, "score": None, "status": "not_started", "previous_status": None}
+            base = {
+                "title": f"Робота {x['number']}",
+                "deadline": None,
+                "link": None,
+                "notes": None,
+                "max_score": None,
+                "score": None,
+                "status": "not_started",
+                "previous_status": None,
+            }
             base.update(x)
             return base
-        payload = {"format_version": 1, "last_reminder": None,
-                   "disciplines": [{"name": n, "labs": [lab(x) for x in labs]} for n, labs in disciplines.items()]}
+
+        payload = {
+            "format_version": 1,
+            "last_reminder": None,
+            "disciplines": [
+                {"name": n, "labs": [lab(x) for x in labs]} for n, labs in disciplines.items()
+            ],
+        }
         self.data_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")

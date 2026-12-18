@@ -1,4 +1,6 @@
-"""Незалежна перевірка контракту на справжньому сервері через Prism proxy (верифікація, ризик R-AI-3).
+"""Незалежна перевірка контракту на справжньому сервері через Prism proxy.
+
+Верифікація, ризик R-AI-3.
 
 Запускає `python -m labtracker.api` з тимчасовими даними й журналом, ставить перед ним
 `prism proxy spec/api/openapi.yaml` і проганяє сценарій через proxy. Prism повертає у заголовку
@@ -7,6 +9,7 @@
 
 Запуск: .venv\\Scripts\\python tests/contract/live_contract_check.py   (потрібні Node.js і npx)
 """
+
 import json
 import os
 import socket
@@ -20,7 +23,13 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-q = lambda s: urllib.parse.quote(s, safe="")
+
+
+def q(s: str) -> str:
+    """URL-кодування сегмента шляху (кирилиця в назвах дисциплін)."""
+    return urllib.parse.quote(s, safe="")
+
+
 D = "/disciplines/" + q("ООП")
 
 # (крок, метод, шлях, тіло, очікуваний статус, запит навмисно некоректний за контрактом)
@@ -29,15 +38,50 @@ STEPS = [
     ("створити дисципліну", "POST", "/disciplines", {"name": "ООП"}, 201, False),
     ("дублікат дисципліни", "POST", "/disciplines", {"name": " ооп "}, 409, False),
     ("порожня назва", "POST", "/disciplines", {"name": "   "}, 400, True),
-    ("створити роботу", "POST", D + "/labs", {"number": 1, "title": "Класи", "deadline": "2026-11-25", "max_score": 10}, 201, False),
+    (
+        "створити роботу",
+        "POST",
+        D + "/labs",
+        {"number": 1, "title": "Класи", "deadline": "2026-11-25", "max_score": 10},
+        201,
+        False,
+    ),
     ("дублікат номера", "POST", D + "/labs", {"number": 1, "title": "Інша"}, 409, False),
-    ("неіснуюча дата", "POST", D + "/labs", {"number": 2, "title": "X", "deadline": "2026-13-01"}, 400, True),
+    (
+        "неіснуюча дата",
+        "POST",
+        D + "/labs",
+        {"number": 2, "title": "X", "deadline": "2026-13-01"},
+        400,
+        True,
+    ),
     ("картка роботи", "GET", D + "/labs/1", None, 200, False),
     ("прибрати дедлайн", "PATCH", D + "/labs/1", {"deadline": None}, 200, False),
     ("здати", "POST", D + "/labs/1/transitions", {"status": "submitted"}, 200, False),
-    ("недозволений перехід", "POST", D + "/labs/1/transitions", {"status": "in_progress"}, 409, False),
-    ("бали понад максимум", "POST", D + "/labs/1/transitions", {"status": "defended", "score": 11}, 409, False),
-    ("захистити", "POST", D + "/labs/1/transitions", {"status": "defended", "score": 8}, 200, False),
+    (
+        "недозволений перехід",
+        "POST",
+        D + "/labs/1/transitions",
+        {"status": "in_progress"},
+        409,
+        False,
+    ),
+    (
+        "бали понад максимум",
+        "POST",
+        D + "/labs/1/transitions",
+        {"status": "defended", "score": 11},
+        409,
+        False,
+    ),
+    (
+        "захистити",
+        "POST",
+        D + "/labs/1/transitions",
+        {"status": "defended", "score": 8},
+        200,
+        False,
+    ),
     ("максимум менший за бали", "PATCH", D + "/labs/1", {"max_score": 5}, 409, False),
     ("скасувати", "POST", D + "/labs/1/undo", None, 200, False),
     ("скасувати вдруге", "POST", D + "/labs/1/undo", None, 409, False),
@@ -53,9 +97,30 @@ STEPS = [
     ("неіснуюча дисципліна", "GET", "/disciplines/" + q("Фізика") + "/summary", None, 404, False),
     ("перейменувати", "PATCH", D, {"name": "ООП-2"}, 200, False),
     ("видалити без підтвердження", "DELETE", "/disciplines/" + q("ООП-2"), None, 409, False),
-    ("некоректний confirm", "DELETE", "/disciplines/" + q("ООП-2") + "?confirm=maybe", None, 400, True),
-    ("видалити з підтвердженням", "DELETE", "/disciplines/" + q("ООП-2") + "?confirm=true", None, 204, False),
-    ("пошкоджений файл", "GET", "/disciplines", None, 500, False),  # перед цим кроком файл даних псується
+    (
+        "некоректний confirm",
+        "DELETE",
+        "/disciplines/" + q("ООП-2") + "?confirm=maybe",
+        None,
+        400,
+        True,
+    ),
+    (
+        "видалити з підтвердженням",
+        "DELETE",
+        "/disciplines/" + q("ООП-2") + "?confirm=true",
+        None,
+        204,
+        False,
+    ),
+    (
+        "пошкоджений файл",
+        "GET",
+        "/disciplines",
+        None,
+        500,
+        False,
+    ),  # перед цим кроком файл даних псується
 ]
 
 
@@ -94,13 +159,30 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="labtracker-live-"))
     data, log = tmp / "data.json", tmp / "labtracker.log"
     api_port, proxy_port = free_port(), free_port()
-    env = dict(os.environ, LABTRACKER_DATA=str(data), LABTRACKER_LOG=str(log), LABTRACKER_TODAY="2026-11-20",
-               LABTRACKER_PORT=str(api_port), PYTHONPATH=str(ROOT / "src"), PYTHONIOENCODING="utf-8")
-    api = subprocess.Popen([sys.executable, "-m", "labtracker.api"], env=env, cwd=ROOT,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    prism = subprocess.Popen(f"npx --yes @stoplight/prism-cli@5.12.0 proxy spec/api/openapi.yaml http://127.0.0.1:{api_port} "
-                             f"-h 127.0.0.1 -p {proxy_port}", cwd=ROOT, shell=True,
-                             stdout=open(tmp / "prism.log", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
+    env = dict(
+        os.environ,
+        LABTRACKER_DATA=str(data),
+        LABTRACKER_LOG=str(log),
+        LABTRACKER_TODAY="2026-11-20",
+        LABTRACKER_PORT=str(api_port),
+        PYTHONPATH=str(ROOT / "src"),
+        PYTHONIOENCODING="utf-8",
+    )
+    api = subprocess.Popen(
+        [sys.executable, "-m", "labtracker.api"],
+        env=env,
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    prism = subprocess.Popen(
+        "npx --yes @stoplight/prism-cli@5.12.0 proxy spec/api/openapi.yaml "
+        f"http://127.0.0.1:{api_port} -h 127.0.0.1 -p {proxy_port}",
+        cwd=ROOT,
+        shell=True,
+        stdout=open(tmp / "prism.log", "w", encoding="utf-8"),
+        stderr=subprocess.STDOUT,
+    )
     failures = 0
     try:
         wait(f"http://127.0.0.1:{api_port}/summary", 20)
@@ -117,19 +199,37 @@ def main() -> int:
             if status != expected:
                 problems.append(f"статус {status} ≠ {expected}")
             if on_response:
-                problems.append("відповідь порушує контракт: " + "; ".join(v.get("message", "?") for v in on_response))
+                problems.append(
+                    "відповідь порушує контракт: "
+                    + "; ".join(v.get("message", "?") for v in on_response)
+                )
             if on_request and not bad_request:
-                problems.append("запит порушує контракт: " + "; ".join(v.get("message", "?") for v in on_request))
+                problems.append(
+                    "запит порушує контракт: "
+                    + "; ".join(v.get("message", "?") for v in on_request)
+                )
             failures += bool(problems)
             mark = "PASS" if not problems else "FAIL"
-            note = " (запит навмисно некоректний — Prism це зафіксував)" if on_request and bad_request else ""
-            print(f"{mark} {method:6} {urllib.parse.unquote(path):48} -> {status}{note}" + ("" if not problems else "  " + " | ".join(problems)))
-        print(f"\n{len(STEPS) - failures}/{len(STEPS)} PASS; порушень контракту у відповідях сервера: "
-              f"{'немає' if not failures else 'є'}")
+            note = (
+                " (запит навмисно некоректний — Prism це зафіксував)"
+                if on_request and bad_request
+                else ""
+            )
+            print(
+                f"{mark} {method:6} {urllib.parse.unquote(path):48} -> {status}{note}"
+                + ("" if not problems else "  " + " | ".join(problems))
+            )
+        print(
+            f"\n{len(STEPS) - failures}/{len(STEPS)} PASS; "
+            "порушень контракту у відповідях сервера: "
+            f"{'немає' if not failures else 'є'}"
+        )
         print(f"журнал сервера: {log}")
     finally:
         api.terminate()
-        subprocess.run(f"taskkill /PID {prism.pid} /T /F", shell=True, capture_output=True) if os.name == "nt" else prism.terminate()
+        subprocess.run(
+            f"taskkill /PID {prism.pid} /T /F", shell=True, capture_output=True
+        ) if os.name == "nt" else prism.terminate()
     return 1 if failures else 0
 
 

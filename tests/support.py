@@ -3,6 +3,7 @@
 Кожен тест працює з тимчасовим каталогом: файл даних і журнал ніколи не торкаються
 реальних ~/.labtracker (ризик R-AI-5), а «сьогодні» зафіксовано як 2026-11-20 (REQ-NF-008).
 """
+
 import os
 import shutil
 import sys
@@ -39,6 +40,7 @@ class IsolatedTestCase(unittest.TestCase):
             else:
                 os.environ[k] = v
         import logging
+
         for h in list(logging.getLogger("labtracker").handlers):
             h.close()
             logging.getLogger("labtracker").removeHandler(h)
@@ -56,6 +58,7 @@ class IsolatedTestCase(unittest.TestCase):
     def assertDomainError(self, code, func, *args, **kwargs):
         """Перевіряє, що виклик кидає DomainError з указаним кодом; повертає виняток."""
         from labtracker.errors import DomainError
+
         with self.assertRaises(DomainError) as cm:
             func(*args, **kwargs)
         self.assertEqual(cm.exception.code, code, cm.exception.message)

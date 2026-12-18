@@ -1,4 +1,8 @@
-"""Дисципліни через API: REQ-F-001, F-002, F-003, F-018, F-021, F-022, F-023; BDD SC-01, SC-02, SC-03, SC-26, SC-27."""
+"""Дисципліни через API.
+
+REQ-F-001, F-002, F-003, F-018, F-021, F-022, F-023; BDD SC-01, SC-02, SC-03, SC-26, SC-27.
+"""
+
 from tests.api.support_api import ApiTestCase, q
 
 OOP = "/disciplines/" + q("ООП")
@@ -10,14 +14,18 @@ class ListAndCreate(ApiTestCase):
         self.assertFalse(self.data_file.exists(), "читання не створює файл")
 
     def test_create_discipline(self):  # SC-01, AC-F-001
-        status, headers, body = self.call("POST", "/disciplines", {"name": "  Бази даних "}, expect=201)
+        status, headers, body = self.call(
+            "POST", "/disciplines", {"name": "  Бази даних "}, expect=201
+        )
         self.assertEqual(body, {"name": "Бази даних", "lab_count": 0})
         self.assertEqual(headers["Location"], "/disciplines/" + q("Бази даних"))
         self.assertEqual(self.ok("GET", "/disciplines"), [{"name": "Бази даних", "lab_count": 0}])
 
     def test_duplicate_ignoring_case_and_spaces(self):  # SC-02, AC-F-001
         self.ok("POST", "/disciplines", {"name": "ООП"}, expect=201)
-        err = self.error("POST", "/disciplines", {"name": " ооп "}, status=409, code="already_exists")
+        err = self.error(
+            "POST", "/disciplines", {"name": " ооп "}, status=409, code="already_exists"
+        )
         self.assertEqual(err["details"]["field"], "name")
         self.assertEqual(len(self.ok("GET", "/disciplines")), 1)
 
@@ -32,11 +40,25 @@ class ListAndCreate(ApiTestCase):
         self.assertEqual(self.ok("GET", "/disciplines"), [])
 
     def test_list_in_ukrainian_order_with_lab_count(self):  # AC-F-002, AC-F-023
-        self.seed({"Історія": [], "Бази даних": [{"number": 1}, {"number": 2}], "алгоритми": [], "Ґрунтознавство": [], "Єдині системи": []})
-        self.assertEqual(self.ok("GET", "/disciplines"), [
-            {"name": "алгоритми", "lab_count": 0}, {"name": "Бази даних", "lab_count": 2},
-            {"name": "Ґрунтознавство", "lab_count": 0}, {"name": "Єдині системи", "lab_count": 0},
-            {"name": "Історія", "lab_count": 0}])
+        self.seed(
+            {
+                "Історія": [],
+                "Бази даних": [{"number": 1}, {"number": 2}],
+                "алгоритми": [],
+                "Ґрунтознавство": [],
+                "Єдині системи": [],
+            }
+        )
+        self.assertEqual(
+            self.ok("GET", "/disciplines"),
+            [
+                {"name": "алгоритми", "lab_count": 0},
+                {"name": "Бази даних", "lab_count": 2},
+                {"name": "Ґрунтознавство", "lab_count": 0},
+                {"name": "Єдині системи", "lab_count": 0},
+                {"name": "Історія", "lab_count": 0},
+            ],
+        )
 
 
 class Rename(ApiTestCase):
@@ -58,7 +80,9 @@ class Rename(ApiTestCase):
         self.assertEqual(self.ok("PATCH", OOP, {"name": "ооп"})["name"], "ооп")
 
     def test_rename_missing_or_invalid(self):
-        self.error("PATCH", "/disciplines/" + q("Фізика"), {"name": "Х"}, status=404, code="not_found")
+        self.error(
+            "PATCH", "/disciplines/" + q("Фізика"), {"name": "Х"}, status=404, code="not_found"
+        )
         self.error("PATCH", OOP, {"name": " "}, status=400, code="missing_field")
 
 
@@ -74,7 +98,9 @@ class Delete(ApiTestCase):
         err = self.error("DELETE", OOP, status=409, code="confirmation_required")
         self.assertEqual(err["details"]["lab_count"], 2)
         self.error("DELETE", OOP + "?confirm=false", status=409, code="confirmation_required")
-        self.assertEqual(self.data_file.read_bytes(), before, "без підтвердження дані не змінюються")
+        self.assertEqual(
+            self.data_file.read_bytes(), before, "без підтвердження дані не змінюються"
+        )
         self.call("DELETE", OOP + "?confirm=true", expect=204)
         self.assertEqual(self.ok("GET", "/disciplines"), [])
 
@@ -87,6 +113,10 @@ class Delete(ApiTestCase):
 class Lookup(ApiTestCase):
     def test_lookup_ignores_case_and_spaces(self):  # AC-F-022
         self.seed({"ООП": [{"number": 1}]})
-        self.assertEqual(self.ok("GET", "/disciplines/" + q(" ооп ") + "/summary")["discipline"], "ООП")
-        err = self.error("GET", "/disciplines/" + q("Фізика") + "/summary", status=404, code="not_found")
+        self.assertEqual(
+            self.ok("GET", "/disciplines/" + q(" ооп ") + "/summary")["discipline"], "ООП"
+        )
+        err = self.error(
+            "GET", "/disciplines/" + q("Фізика") + "/summary", status=404, code="not_found"
+        )
         self.assertIn("Фізика", err["message"])
