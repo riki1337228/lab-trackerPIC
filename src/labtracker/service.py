@@ -1,7 +1,8 @@
-"""Сценарії використання (REQ-F-001…F-015, F-021…F-024): спільне ядро для API і CLI (ADD-001).
+"""Сценарії використання Lab Tracker - спільне ядро для API і CLI (ADD-001).
 
-Методи повертають подання для API (ADD-001 §4): дати ISO, коди станів, null для відсутніх значень.
-Порушення правил — DomainError з кодом єдиної моделі помилок. Кожна зміна даних записується в журнал (ADD-002);
+Покриває REQ-F-001…F-015, F-021…F-024 і F-026…F-027 (ADD-004). Методи повертають подання
+для API (ADD-001 §4): дати ISO, коди станів, null для відсутніх значень. Порушення правил -
+DomainError з кодом єдиної моделі помилок. Кожна зміна даних записується в журнал (ADD-002);
 у журнал потрапляють лише ідентифікатори, без тексту нотаток і посилань.
 """
 
@@ -98,7 +99,24 @@ def _lab_order(item: tuple[Discipline, Lab]):
 
 
 class Service:
+    """Операції над дисциплінами й роботами поверх файлу даних.
+
+    Кожен метод читає файл заново і, якщо змінює дані, зберігає його повністю до повернення
+    результату; відхилена дія (DomainError) файл не змінює. Об'єкт не зберігає стану між
+    викликами, тому послідовність запитів забезпечує той, хто викликає (сервер API - блокуванням).
+
+    Подання роботи (далі «подання роботи») - словник з полями discipline, number, title,
+    deadline, link, notes, max_score, score, status, previous_status, overdue (схема Lab
+    контракту).
+    """
+
     def __init__(self, store: JsonStore, today: Callable[[], date] = config.today):
+        """Створити сервіс.
+
+        Args:
+            store: сховище файлу даних.
+            today: джерело «сьогоднішньої» дати; підміняється в тестах і через LABTRACKER_TODAY.
+        """
         self.store = store
         self.today = today
 
@@ -140,7 +158,11 @@ class Service:
 
     @staticmethod
     def _ensure_name_free(data: Data, name: str, owner: Discipline | None = None) -> None:
-        """REQ-F-001/F-002: назви дисциплін унікальні без урахування регістру (власна назва — не конфлікт)."""
+        """Назви дисциплін унікальні без урахування регістру (REQ-F-001, F-021, F-022).
+
+        Власна назва дисципліни `owner` конфліктом не вважається (перейменування зі зміною
+        регістру).
+        """
         for other in data.disciplines:
             if other is not owner and same_name(other.name, name):
                 raise DomainError(
@@ -180,9 +202,26 @@ class Service:
 
     # --- дисципліни ---
     def list_disciplines(self) -> list[dict]:
+        """Список дисциплін за українським алфавітом (REQ-F-002, F-023).
+
+        Returns:
+            Словники {name, lab_count}.
+        """
         return [{"name": d.name, "lab_count": len(d.labs)} for d in self._sorted(self._load())]
 
     def create_discipline(self, name) -> dict:
+        """Створити дисципліну без робіт (REQ-F-001).
+
+        Args:
+            name: назва; крайні пробіли обрізаються, довжина 1…100 символів.
+
+        Returns:
+            {name, lab_count: 0}.
+
+        Raises:
+            DomainError: invalid_value / missing_field - некоректна назва; already_exists -
+                назва вже зайнята (без урахування регістру).
+        """
         name = clean_name(name)
         data = self._load()
         self._ensure_name_free(data, name)
@@ -192,6 +231,19 @@ class Service:
         return {"name": name, "lab_count": 0}
 
     def rename_discipline(self, name: str, new_name) -> dict:
+        """Перейменувати дисципліну; роботи й історія станів зберігаються (REQ-F-021).
+
+        Args:
+            name: поточна назва (без урахування регістру).
+            new_name: нова назва за тими самими правилами, що й при створенні.
+
+        Returns:
+            {name, lab_count} з новою назвою.
+
+        Raises:
+            DomainError: not_found - дисципліни немає; already_exists - нова назва зайнята іншою
+                дисципліною; invalid_value / missing_field - некоректна нова назва.
+        """
         new_name = clean_name(new_name)
         data = self._load()
         d = self._discipline(data, name)
@@ -202,6 +254,16 @@ class Service:
         return {"name": d.name, "lab_count": len(d.labs)}
 
     def delete_discipline(self, name: str, confirm: bool = False) -> None:
+        """Видалити дисципліну разом із її роботами (REQ-F-003).
+
+        Args:
+            name: назва дисципліни (без урахування регістру).
+            confirm: підтвердження; обов'язкове, якщо в дисципліні є роботи.
+
+        Raises:
+            DomainError: not_found - дисципліни немає; confirmation_required - є роботи, а
+                confirm не передано (details.lab_count - їх кількість).
+        """
         data = self._load()
         d = self._discipline(data, name)
         if d.labs and not confirm:
@@ -217,6 +279,17 @@ class Service:
 
     # --- роботи ---
     def list_labs(self, discipline: str | None = None) -> list[dict]:
+        """Список робіт: дисципліни за алфавітом, роботи за номером (REQ-F-007, F-023).
+
+        Args:
+            discipline: якщо задано - лише роботи цієї дисципліни.
+
+        Returns:
+            Подання робіт; поле overdue обчислюється на поточну дату.
+
+        Raises:
+            DomainError: not_found - указаної дисципліни немає.
+        """
         data, today = self._load(), self.today()
         disciplines = (
             [self._discipline(data, discipline)] if discipline is not None else self._sorted(data)
@@ -228,6 +301,21 @@ class Service:
         ]
 
     def create_lab(self, discipline: str, payload: dict) -> dict:
+        """Додати роботу до дисципліни в стані not_started (REQ-F-004).
+
+        Args:
+            discipline: назва дисципліни.
+            payload: поля схеми LabCreate; обов'язкові number (≥ 1) і title (1…200 символів),
+                необов'язкові deadline (РРРР-ММ-ДД або null), link, notes, max_score (≥ 1 або
+                null). Поля status і score не приймаються - стан змінюється лише переходами.
+
+        Returns:
+            Подання створеної роботи.
+
+        Raises:
+            DomainError: invalid_value / missing_field - некоректне тіло; not_found - дисципліни
+                немає; already_exists - номер уже зайнятий у цій дисципліні.
+        """
         fields = _lab_payload(payload, required=True)
         data = self._load()
         d = self._discipline(data, discipline)
@@ -239,10 +327,31 @@ class Service:
         return self._view(d, lab, self.today())
 
     def get_lab(self, discipline: str, number: int) -> dict:
+        """Подання однієї роботи (REQ-F-008).
+
+        Raises:
+            DomainError: not_found - немає дисципліни або роботи з таким номером.
+        """
         d, lab = self._locate(self._load(), discipline, number)
         return self._view(d, lab, self.today())
 
     def update_lab(self, discipline: str, number: int, payload: dict) -> dict:
+        """Змінити атрибути роботи; стан, бали та історія не змінюються (REQ-F-005).
+
+        Args:
+            discipline: назва дисципліни.
+            number: номер роботи.
+            payload: непорожня підмножина полів LabCreate (схема LabUpdate). Значення null
+                очищує необов'язкове поле.
+
+        Returns:
+            Подання зміненої роботи.
+
+        Raises:
+            DomainError: invalid_value / missing_field - некоректне або порожнє тіло; not_found;
+                already_exists - новий номер зайнятий; max_score_below_score - у захищеної роботи
+                новий максимальний бал менший за отримані бали або порожній.
+        """
         fields = _lab_payload(payload, required=False)
         data = self._load()
         d, lab = self._locate(data, discipline, number)
@@ -266,6 +375,11 @@ class Service:
         return self._view(d, lab, self.today())
 
     def delete_lab(self, discipline: str, number: int) -> None:
+        """Видалити роботу разом з її історією станів (REQ-F-006).
+
+        Raises:
+            DomainError: not_found - немає дисципліни або роботи.
+        """
         data = self._load()
         d, lab = self._locate(data, discipline, number)
         d.labs.remove(lab)
@@ -274,6 +388,25 @@ class Service:
 
     # --- життєвий цикл ---
     def change_status(self, discipline: str, number: int, status, score=None) -> dict:
+        """Перевести роботу в новий стан за діаграмою SRS §4 (REQ-F-009…F-011).
+
+        Успішний перехід запам'ятовує попередній стан для скасування і додає запис історії.
+
+        Args:
+            discipline: назва дисципліни.
+            number: номер роботи.
+            status: код цільового стану.
+            score: отримані бали; обов'язкові лише для переходу в defended (0…max_score).
+
+        Returns:
+            Подання роботи після переходу.
+
+        Raises:
+            DomainError: missing_field / invalid_value - некоректний запит; not_found;
+                transition_not_allowed - перехід не дозволено (details.allowed - дозволені стани);
+                max_score_required - для defended не задано max_score; score_out_of_range -
+                бали більші за максимальний бал.
+        """
         if status is None:
             raise DomainError(
                 "missing_field", "Вкажіть новий стан (поле status).", {"field": "status"}
@@ -286,6 +419,16 @@ class Service:
         )
 
     def undo(self, discipline: str, number: int) -> dict:
+        """Скасувати останній перехід: повернути попередній стан і очистити бали (REQ-F-012).
+
+        Скасування доступне один раз після кожного переходу і теж записується в історію.
+
+        Returns:
+            Подання роботи після скасування (previous_status = null).
+
+        Raises:
+            DomainError: not_found; undo_unavailable - немає переходу, який можна скасувати.
+        """
         return self._apply(
             discipline,
             number,
@@ -296,7 +439,9 @@ class Service:
     _EVENTS = {"transition": "lab.status_changed", "undo": "lab.undone"}
 
     def _apply(self, discipline: str, number: int, kind: str, step) -> dict:
-        """Спільний хід зміни стану: правило з lifecycle -> (status, previous_status, score), запис історії
+        """Спільний хід зміни стану для переходу й скасування.
+
+        Правило з lifecycle дає (status, previous_status, score); далі - запис історії
         (ADD-004, REQ-F-026), збереження, журнал. Відхилений крок (DomainError) нічого не змінює.
         """
         data, today = self._load(), self.today()
@@ -314,12 +459,28 @@ class Service:
         return self._view(d, lab, today)
 
     def lab_history(self, discipline: str, number: int) -> list[dict]:
-        """ADD-004, REQ-F-027: історія станів роботи в порядку додавання."""
+        """Історія станів роботи в порядку додавання (ADD-004, REQ-F-027).
+
+        Returns:
+            Записи {at, kind, from, to, score}; kind - transition або undo.
+
+        Raises:
+            DomainError: not_found - немає дисципліни або роботи.
+        """
         _, lab = self._locate(self._load(), discipline, number)
         return [r.as_dict() for r in lab.history]
 
     # --- огляд ---
     def overview(self) -> dict:
+        """Огляд на сьогодні: прострочені, повернуті й найближчі роботи (REQ-F-013, F-014).
+
+        Кожен список упорядковано за дедлайном (без дедлайну - в кінці), далі за назвою
+        дисципліни й номером. Найближчі - стани not_started, in_progress, submitted із
+        дедлайном від сьогодні до сьогодні + 7 днів включно.
+
+        Returns:
+            {today, overdue, returned, upcoming}; списки містять подання робіт.
+        """
         data, today = self._load(), self.today()
         end = today + timedelta(days=UPCOMING_DAYS)
         pairs = [(d, lab) for d in data.disciplines for lab in d.labs]
@@ -352,6 +513,17 @@ class Service:
         }
 
     def summary(self, discipline: str | None = None):
+        """Підсумок балів за захищеними роботами (REQ-F-015).
+
+        Args:
+            discipline: якщо задано - підсумок однієї дисципліни, інакше - усіх за алфавітом.
+
+        Returns:
+            Словник {discipline, defended, total, score_sum, max_score_sum} або список таких.
+
+        Raises:
+            DomainError: not_found - указаної дисципліни немає.
+        """
         data = self._load()
         if discipline is not None:
             return self._summary(self._discipline(data, discipline))

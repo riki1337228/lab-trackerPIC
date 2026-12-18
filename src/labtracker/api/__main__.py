@@ -9,6 +9,11 @@ from .server import HOST, make_server
 
 
 def main() -> int:
+    """Запустити сервер API і обслуговувати запити до Ctrl+C.
+
+    Returns:
+        0 - сервер зупинено; 1 - некоректне LABTRACKER_TODAY (сервер не запускається).
+    """
     try:
         config.today()
     except ValueError as e:  # REQ-NF-008: некоректне LABTRACKER_TODAY — помилка введення

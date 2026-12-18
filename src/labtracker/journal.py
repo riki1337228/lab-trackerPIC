@@ -39,7 +39,15 @@ def configure(path: Path | None = None) -> Path:
 
 
 def log_event(event: str, level: str = "INFO", **fields) -> None:
-    """Записати подію: рядок JSON з полями ts, level, event і переданими полями."""
+    """Записати подію: рядок JSON з полями ts, level, event і переданими полями.
+
+    Якщо журнал ще не налаштовано, перший виклик налаштовує його на config.log_path().
+
+    Args:
+        event: назва події, наприклад lab.created.
+        level: INFO, WARNING або ERROR.
+        **fields: додаткові поля запису; лише ідентифікатори, без нотаток і посилань.
+    """
     if not _LOGGER.handlers:
         configure()
     _LOGGER.log(getattr(logging, level), event, extra={"fields": fields})

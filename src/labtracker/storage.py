@@ -1,4 +1,7 @@
-"""Файл даних JSON (SRS §6.2; REQ-F-017…F-019, REQ-NF-002; ADD-004: REQ-NF-012 — формат 2 з історією станів)."""
+"""Файл даних JSON (SRS §6.2; REQ-F-017…F-019, REQ-NF-002).
+
+Читаються версії формату 1 і 2, записується завжди версія 2 з історією станів (ADD-004, REQ-NF-012).
+"""
 
 import json
 import os
@@ -164,7 +167,10 @@ def _to_json(data: Data) -> dict:
 
 
 class JsonStore:
+    """Сховище всіх даних в одному файлі JSON; файл читається й записується цілком."""
+
     def __init__(self, path: Path):
+        """Прив'язати сховище до файлу; файл і каталоги створюються лише під час першого save."""
         self.path = Path(path)
 
     def _invalid(self, reason: str) -> DomainError:
@@ -175,7 +181,15 @@ class JsonStore:
         )
 
     def load(self) -> Data:
-        """Немає файлу — порожні дані без створення файлу. Файл не відповідає формату — DomainError data_file_invalid."""
+        """Прочитати файл даних.
+
+        Returns:
+            Дані з файлу або порожні дані, якщо файлу немає (файл при цьому не створюється).
+
+        Raises:
+            DomainError: data_file_invalid - файл не JSON або не відповідає формату; причина й
+                шлях - лише в `internal`, файл не змінюється.
+        """
         if not self.path.exists():
             return Data()
         try:
@@ -188,7 +202,11 @@ class JsonStore:
             raise self._invalid(str(e)) from e
 
     def save(self, data: Data) -> None:
-        """Атомарний запис: файл містить або попередню, або нову версію повністю; відсутні каталоги створюються."""
+        """Записати всі дані атомарно у форматі 2.
+
+        Запис іде в тимчасовий файл, який потім замінює основний, тож після збою файл містить
+        або попередню, або нову версію повністю. Відсутні каталоги створюються.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         try:

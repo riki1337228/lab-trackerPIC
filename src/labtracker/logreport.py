@@ -9,7 +9,14 @@ from . import config
 
 
 def summarize(path: Path) -> dict:
-    """Повертає {'events', 'levels', 'http_status', 'rejected_codes', 'errors', 'corrupted', 'total'}."""
+    """Порахувати записи журналу JSON Lines.
+
+    Рядки, що не є JSON-об'єктом з полем event, не зупиняють розбір, а рахуються як пошкоджені.
+
+    Returns:
+        Словник з ключами events, levels, http_status, rejected_codes (лічильники), errors
+        (записи рівня ERROR), corrupted і total.
+    """
     events, levels, http, rejected = Counter(), Counter(), Counter(), Counter()
     errors, corrupted, total = [], 0, 0
     for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
@@ -51,6 +58,14 @@ def _section(title: str, counter: dict) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Надрукувати звіт по журналу.
+
+    Args:
+        argv: [файл журналу]; без аргументів - файл із LABTRACKER_LOG або типовий.
+
+    Returns:
+        0 - звіт надруковано; 1 - файлу журналу немає.
+    """
     argv = sys.argv[1:] if argv is None else argv
     path = Path(argv[0]) if argv else config.log_path()
     if not path.exists():

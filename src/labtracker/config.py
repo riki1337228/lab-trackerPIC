@@ -38,6 +38,10 @@ def parse_date(value: str) -> date:
 
 
 def today() -> date:
-    """Сьогоднішня дата: LABTRACKER_TODAY (РРРР-ММ-ДД) або системна. Некоректне значення — ValueError."""
+    """Сьогоднішня дата: LABTRACKER_TODAY (РРРР-ММ-ДД) або системна.
+
+    Raises:
+        ValueError: некоректне значення LABTRACKER_TODAY.
+    """
     value = os.environ.get("LABTRACKER_TODAY")
     return parse_date(value) if value else date.today()

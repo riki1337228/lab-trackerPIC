@@ -28,6 +28,7 @@ def allowed_targets(current: str) -> list[str]:
 
 
 def can_transition(current: str, target: str) -> bool:
+    """Чи дозволено перехід current -> target за діаграмою SRS §4 (невідомий стан - ні)."""
     return target in _TRANSITIONS.get(current, set())
 
 
@@ -38,9 +39,23 @@ def _is_score(value) -> bool:
 def apply_transition(
     status: str, max_score: int | None, target: str, score: int | None
 ) -> tuple[str, str, int | None]:
-    """Перехід. Повертає (новий стан, попередній стан, бали). Порушення — DomainError.
+    """Перевірити й виконати перехід стану.
 
-    Спершу перевіряється сам запит (400), потім відповідність поточним даним (409).
+    Спершу перевіряється сам запит (коди invalid_value / missing_field, 400), потім
+    відповідність поточним даним (transition_not_allowed, max_score_required,
+    score_out_of_range, 409).
+
+    Args:
+        status: поточний стан.
+        max_score: максимальний бал роботи.
+        target: цільовий стан.
+        score: бали; обов'язкові лише для defended.
+
+    Returns:
+        (новий стан, попередній стан, бали або None).
+
+    Raises:
+        DomainError: порушення будь-якого з правил вище.
     """
     if target not in STATUSES:
         raise DomainError(
@@ -94,9 +109,16 @@ def apply_transition(
 def apply_undo(
     status: str, previous: str | None, score: int | None
 ) -> tuple[str, None, int | None]:
-    """Скасування останнього переходу. Повертає (стан, попередній=None, бали). Немає що скасувати — DomainError.
+    """Скасування останнього переходу.
 
-    Повернутися можна лише в незахищений стан («захищена» — кінцевий), тому бали завжди очищуються (REQ-F-012).
+    Повернутися можна лише в незахищений стан («захищена» - кінцевий), тому бали завжди
+    очищуються (REQ-F-012).
+
+    Returns:
+        (попередній стан, None, None).
+
+    Raises:
+        DomainError: undo_unavailable - previous дорівнює None.
     """
     if previous is None:
         raise DomainError(

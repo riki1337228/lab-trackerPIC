@@ -1,7 +1,8 @@
-"""HTTP-сервер API лише на 127.0.0.1 (ADD-001: REQ-F-025, REQ-NF-009). Контракт — spec/api/openapi.yaml.
+"""HTTP-сервер API лише на 127.0.0.1 (ADD-001: REQ-F-025, REQ-NF-009).
 
-Шар API лише розбирає HTTP, викликає сервіс і перетворює DomainError на коди стану єдиної моделі помилок.
-Кожен запит записується в журнал (http.request), кожна відмова — як request.rejected (ADD-002).
+Контракт - spec/api/openapi.yaml. Шар API лише розбирає HTTP, викликає сервіс і перетворює
+DomainError на коди стану єдиної моделі помилок. Кожен запит записується в журнал
+(http.request), кожна відмова - як request.rejected (ADD-002).
 """
 
 import json
@@ -109,33 +110,47 @@ def _location_discipline(name: str) -> str:
 
 
 class Api:
-    """Обробники операцій контракту. Повертають (статус, тіло, заголовки)."""
+    """Обробники операцій контракту, по одному на operationId.
+
+    Кожен обробник приймає іменовані аргументи з маршруту (d - назва дисципліни, n - номер
+    роботи як рядок), query (розібраний рядок запиту) і body (розібраний JSON для POST/PATCH),
+    а повертає (статус HTTP, тіло або None, додаткові заголовки). DomainError обробник не
+    перехоплює - його перетворює на відповідь сервер.
+    """
 
     def __init__(self, service: Service):
+        """Прив'язати обробники до сервісу."""
         self.s = service
 
     def list_disciplines(self, **_):
+        """GET /disciplines (listDisciplines)."""
         return 200, self.s.list_disciplines(), {}
 
     def create_discipline(self, body, **_):
+        """POST /disciplines (createDiscipline): 201 і Location нової дисципліни."""
         created = self.s.create_discipline(_object(body, ("name",), ("name",))["name"])
         return 201, created, {"Location": _location_discipline(created["name"])}
 
     def rename_discipline(self, d, body, **_):
+        """PATCH /disciplines/{discipline} (renameDiscipline): Location за новою назвою."""
         renamed = self.s.rename_discipline(d, _object(body, ("name",), ("name",))["name"])
         return 200, renamed, {"Location": _location_discipline(renamed["name"])}
 
     def delete_discipline(self, d, query, **_):
+        """DELETE /disciplines/{discipline} (deleteDiscipline): 204; ?confirm=true|false."""
         self.s.delete_discipline(d, _confirm(query))
         return 204, None, {}
 
     def discipline_summary(self, d, **_):
+        """GET /disciplines/{discipline}/summary (getDisciplineSummary)."""
         return 200, self.s.summary(d), {}
 
     def summaries(self, **_):
+        """GET /summary (listSummaries)."""
         return 200, self.s.summary(), {}
 
     def list_labs(self, query, **_):
+        """GET /labs (listLabs): необов'язковий ?discipline=, порожнє значення - 400."""
         name = query.get("discipline", [None])[-1]
         if name == "":
             raise DomainError(
@@ -146,9 +161,11 @@ class Api:
         return 200, self.s.list_labs(name), {}
 
     def discipline_labs(self, d, **_):
+        """GET /disciplines/{discipline}/labs (listDisciplineLabs)."""
         return 200, self.s.list_labs(d), {}
 
     def create_lab(self, d, body, **_):
+        """POST /disciplines/{discipline}/labs (createLab): 201 і Location нової роботи."""
         lab = self.s.create_lab(d, body)
         return (
             201,
@@ -157,27 +174,34 @@ class Api:
         )
 
     def get_lab(self, d, n, **_):
+        """GET /disciplines/{discipline}/labs/{number} (getLab)."""
         return 200, self.s.get_lab(d, _number(n)), {}
 
     def update_lab(self, d, n, body, **_):
+        """PATCH /disciplines/{discipline}/labs/{number} (updateLab)."""
         return 200, self.s.update_lab(d, _number(n), body), {}
 
     def delete_lab(self, d, n, **_):
+        """DELETE /disciplines/{discipline}/labs/{number} (deleteLab): 204."""
         self.s.delete_lab(d, _number(n))
         return 204, None, {}
 
     def change_status(self, d, n, body, **_):
+        """POST …/labs/{number}/transitions (changeStatus): тіло {status, score?}."""
         number = _number(n)
         body = _object(body, ("status", "score"), ())
         return 200, self.s.change_status(d, number, body.get("status"), body.get("score")), {}
 
     def undo(self, d, n, **_):
+        """POST …/labs/{number}/undo (undoTransition): тіло не читається."""
         return 200, self.s.undo(d, _number(n)), {}
 
     def lab_history(self, d, n, **_):
+        """GET …/labs/{number}/history (getLabHistory, ADD-004)."""
         return 200, self.s.lab_history(d, _number(n)), {}
 
     def overview(self, **_):
+        """GET /overview (getOverview)."""
         return 200, self.s.overview(), {}
 
 
